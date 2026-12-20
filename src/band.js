@@ -1,343 +1,420 @@
-// The ROVE band, modelled from the product photo: a brushed gunmetal pod with the woven strap
-// running across its face under two end bars, side rails with a groove, a gunmetal buckle,
-// and the strap end folded back through the buckle with its soft loop side out.
-// Units are millimetres. The loop lies in the XY plane; the strap's width runs along Z.
+// The ROVE band, rebuilt from the product photo and the img2threejs spec (rove-work/band-photo).
+// Units are millimetres. The closed loop lies in the XY plane, the strap's width runs along Z.
+//
+// The strap is one ribbon described by its curvature along its length, so it can lie flat,
+// slide through the pod (thread) and curl shut (curl) as real geometry:
+//   s = 0 is the end sewn to the buckle; s runs up over the top, under the pod, round the
+//   bottom, back through the buckle, folds over and ends as the tail on the outside.
+// The pod is rigid, curved with the wrist, and fixed in the band's frame.
 import {
-  Group, Mesh, Vector3, Shape, Path, BufferGeometry, Float32BufferAttribute, CatmullRomCurve3,
-  ExtrudeGeometry, PlaneGeometry, MeshStandardMaterial, MeshPhysicalMaterial, CanvasTexture,
-  SRGBColorSpace, RepeatWrapping, MathUtils, Vector2,
+  Group, Mesh, Matrix4, Vector2, Vector3, Shape, Path, BufferGeometry, Float32BufferAttribute,
+  ExtrudeGeometry, ShapeGeometry, CylinderGeometry, CircleGeometry, MeshStandardMaterial,
+  MeshPhysicalMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, RepeatWrapping,
 } from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
-const SW = 24     // strap width
-const ST = 2.6    // strap thickness
-const TOP = 27    // height of the strap's centreline at the middle of the pod
-const RP = 36     // radius of the pod's curve (at the strap's centreline)
-const PL = 52, PW = 29, PH = 8 // pod length, width, height
-const TILE = 26   // mm of strap per texture tile
-const KT = 0.36   // where the buckle sits along the loop (0..1, clockwise from the pod)
-const TAIL = 0.15 // how much of the loop the folded-back end covers
+const A = 24, B = 30            // loop centreline: ellipse half-axes (perimeter about 170 mm)
+const T = 1.6, W = 22, BIND = 1.2 // strap thickness, width, binding band on each edge
+const T_BUCKLE = -0.15            // where the buckle sits on the ellipse (radians, right side)
+const OVER = 3, FOLD_R = 1.15, TAIL = 40 // past the buckle, fold radius, folded tail length
+const DS = 0.5                    // ribbon sampling step
+const POD_HALF = 21               // pod rail/body half-length along the strap
+const PITCH = 1.1                 // cord pitch
 
-export async function buildBand(maxAniso = 8) {
-  const group = new Group()
-
-  // ---- the loop. The pod is curved: it and the strap under it follow an arc of radius RP,
-  // then the strap rounds off into a wrist-sized loop. It can fold flat to sit in the tray.
-  const C = TOP - RP                     // centre of the pod's arc
-  const HA = (PL / 2) / RP               // half the angle the pod covers
-  const XE = RP * Math.sin(HA), YE = C + RP * Math.cos(HA) // where the pod ends
-  const arc = []
-  for (let i = 0; i <= 6; i++) { const a = -HA + (2 * HA * i) / 6; arc.push([RP * Math.sin(a), C + RP * Math.cos(a)]) }
-  const loopPts = [
-    ...arc,
-    [31, 7.5], [32.5, -4], [28.5, -16], [16.5, -24.5], [0, -27], [-16.5, -24.5], [-28.5, -16], [-32.5, -4], [-31, 7.5],
-  ]
-  const fold = ([x, y], f) => {
-    const kx = MathUtils.lerp(0.15, 1, f), ky = MathUtils.lerp(0.42, 1, f), kb = MathUtils.lerp(0.12, 1, f)
-    const X = Math.abs(x) > XE ? Math.sign(x) * (XE + (Math.abs(x) - XE) * kx) : x
-    const Y = y >= YE - 0.01 ? y : y >= 0 ? YE - (YE - y) * ky : YE - YE * ky + y * kb
-    return new Vector3(X, Y, 0)
+// ---------------------------------------------------------------- closed reference curve
+function ellipse(t) { return new Vector2(A * Math.cos(t), B * Math.sin(t)) }
+function closedReference() {
+  const pts = []
+  const t0 = T_BUCKLE, t1 = T_BUCKLE + 2 * Math.PI
+  for (let i = 0; i <= 1600; i++) pts.push(ellipse(t0 + ((t1 - t0) * i) / 1600))
+  // run on past the buckle, fold outward, then lie back along the outside as the tail
+  const resample = arcResample(pts, DS)
+  let { p, th } = endFrame(resample)
+  const out = [...resample]
+  for (let s = DS; s <= OVER; s += DS) { p = p.clone().add(dir(th).multiplyScalar(DS)); out.push(p) }
+  const turn = Math.round((Math.PI * FOLD_R) / DS)
+  for (let i = 0; i < turn; i++) { th -= Math.PI / turn; p = p.clone().add(dir(th).multiplyScalar(DS)); out.push(p) }
+  const tail = Math.round(TAIL / DS)
+  for (let i = 0; i < tail; i++) {
+    // follow the outside of the loop back the other way at fold-diameter offset
+    th -= DS * curvatureAtOffset(p)
+    p = p.clone().add(dir(th).multiplyScalar(DS)); out.push(p)
   }
-  const curve = (f) => new CatmullRomCurve3(loopPts.map((p) => fold(p, f)), true, 'centripetal')
-  const open = curve(1), flat = curve(0)
-  const loopLen = open.getLength()
-
-  // ---- textures, drawn to match the photo
-  const tex = fabricTextures(maxAniso)
-  const knit = new MeshStandardMaterial({ map: tex.knit, normalMap: tex.knitN, normalScale: new Vector2(1.4, 1.4), roughness: 0.82 })
-  const loopSide = new MeshStandardMaterial({ map: tex.loop, normalMap: tex.loopN, normalScale: new Vector2(0.6, 0.6), roughness: 0.95 })
-  const binding = new MeshStandardMaterial({ map: tex.binding, roughness: 0.75 })
-
-  // ---- strap: one closed loop, ribbed knit on both faces, bound edges
-  const strap = new Mesh(strapGeometry(open, flat, 0, 1, 0, 360, loopLen), [knit, binding, knit])
-  // ---- the end, folded back over the strap after the buckle, loop side out
-  const tail = new Mesh(strapGeometry(open, flat, KT, KT + TAIL, ST + 0.05, 70, loopLen), [loopSide, binding, knit])
-  for (const m of [strap, tail]) { m.castShadow = true; m.receiveShadow = true; m.morphTargetInfluences = [0] }
-  group.add(strap, tail)
-
-  // ---- metal
-  const brushed = brushedTexture(maxAniso)
-  const gunmetal = new MeshPhysicalMaterial({
-    color: 0x5a5d63, metalness: 1, roughness: 0.42, roughnessMap: brushed,
-    anisotropy: 0.75, anisotropyRotation: 0, clearcoat: 0.25, clearcoatRoughness: 0.35,
-  })
-  const darkMetal = new MeshPhysicalMaterial({ color: 0x1c1d20, metalness: 0.85, roughness: 0.5 })
-  // small parts: the same metal, without the streak map (their uvs span a whole face, which would blow the streaks up)
-  const satin = new MeshPhysicalMaterial({ color: 0x5a5d63, metalness: 1, roughness: 0.36, clearcoat: 0.25, clearcoatRoughness: 0.35 })
-  const grooveMetal = new MeshPhysicalMaterial({ color: 0x2e3034, metalness: 1, roughness: 0.5 })
-
-  // ---- the pod, bent along the arc
-  const pod = new Group()
-  const rUnder = RP - ST / 2 // the strap rests on the pod body here
-  // place a part on the arc: angle a from the top, radius r
-  const onArc = (m, a, r) => { m.position.set(r * Math.sin(a), C + r * Math.cos(a), m.position.z); m.rotation.z = -a; return m }
-  const body = new Mesh(arcSolid(C, rUnder - PH, rUnder, HA, PW - 1.6, 0.8), satin)
-  // side rails up to the strap's face, and a groove along each side
-  for (const s of [1, -1]) {
-    const rail = new Mesh(arcSolid(C, rUnder - 0.4, RP + ST / 2 + 0.2, HA - 4 / RP, 0.9, 0.4), satin)
-    rail.position.z = s * (PW / 2 - 0.85)
-    const groove = new Mesh(arcSolid(C, rUnder - PH / 2 - 0.35, rUnder - PH / 2 + 0.35, HA - 9 / RP, 0.2, 0.08), grooveMetal)
-    groove.position.z = s * (PW / 2 + 0.05)
-    pod.add(rail, groove)
-  }
-  // end bars: the strap runs under them; the wider one carries the R
-  const barH = ST + 2.2
-  const rBar = rUnder + barH / 2 - 0.6
-  const barA = onArc(new Mesh(new RoundedBoxGeometry(4.2, barH, PW + 0.4, 4, 1.4), satin), -HA + 2.1 / RP, rBar)
-  const barB = onArc(new Mesh(new RoundedBoxGeometry(7.2, barH, PW + 0.4, 4, 1.6), satin), HA - 3.6 / RP, rBar)
-  const logo = new Mesh(new PlaneGeometry(6.2, 6.2), new MeshPhysicalMaterial({
-    map: await logoTexture(), transparent: true, metalness: 1, roughness: 0.12, color: 0xe8eaee, polygonOffset: true, polygonOffsetFactor: -2,
-  }))
-  logo.rotation.set(-Math.PI / 2, 0, Math.PI / 2) // reads upright with the pod's long side vertical, as on the box
-  logo.position.y = barH / 2 + 0.02
-  barB.add(logo)
-  // sensor window underneath
-  const sensor = onArc(new Mesh(new RoundedBoxGeometry(20, 1, 14, 3, 0.45), darkMetal), 0, rUnder - PH - 0.3)
-  pod.add(body, barA, barB, sensor)
-  for (const m of pod.children) { m.castShadow = true; m.receiveShadow = true }
-  group.add(pod)
-
-  // ---- the buckle: a slider wrapped round strap and tail, with small side lugs
-  const buckle = new Group()
-  const plate = new Mesh(new RoundedBoxGeometry(9, ST * 2 + 1.4, SW + 3.2, 4, 1.3), satin)
-  buckle.add(plate)
-  for (const s of [1, -1]) {
-    const lug = new Mesh(new RoundedBoxGeometry(4, 2.2, 1.4, 2, 0.5), satin)
-    lug.position.set(0, -0.6, s * (SW / 2 + 2.4))
-    buckle.add(lug)
-  }
-  for (const m of buckle.children) { m.castShadow = true; m.receiveShadow = true }
-  group.add(buckle)
-  const kO = open.getPointAt(KT), kF = flat.getPointAt(KT)
-  const tO = open.getTangentAt(KT), tF = flat.getTangentAt(KT)
-  const nO = new Vector3(-tO.y, tO.x, 0), nF = new Vector3(-tF.y, tF.x, 0) // outward: Z × t on a clockwise loop
-
-  function setOpen(f) {
-    strap.morphTargetInfluences[0] = 1 - f
-    tail.morphTargetInfluences[0] = 1 - f
-    const t = new Vector3().lerpVectors(tF, tO, f)
-    const n = new Vector3().lerpVectors(nF, nO, f).normalize()
-    buckle.position.lerpVectors(kF, kO, f).addScaledVector(n, ST / 2 + 0.05)
-    buckle.rotation.z = Math.atan2(t.y, t.x)
-  }
-  setOpen(1)
-
-  return {
-    group,
-    setOpen,
-    keeperWorld: (v) => v.copy(buckle.position).add(new Vector3(0, 0, SW / 2)).applyMatrix4(group.matrixWorld),
-    sideWorld: (v) => v.set(-37, -4, SW / 2).applyMatrix4(group.matrixWorld),
-  }
+  return out
 }
-
-// A strap section along the curve from t0 to t1, offset outward by `off`, with the folded shape as a
-// morph target. Groups: 0 outside face, 1 edges, 2 inside face.
-function strapGeometry(open, flat, t0, t1, off, M, loopLen) {
-  const ring = (c, t) => {
-    const p = c.getPointAt(((t % 1) + 1) % 1), tg = c.getTangentAt(((t % 1) + 1) % 1)
-    const n = new Vector3(-tg.y, tg.x, 0) // Z × t points outward on a clockwise loop
-    const at = (r, z) => new Vector3(p.x + n.x * (off + r), p.y + n.y * (off + r), z)
-    return { oP: at(ST / 2, SW / 2), oM: at(ST / 2, -SW / 2), iP: at(-ST / 2, SW / 2), iM: at(-ST / 2, -SW / 2) }
-  }
-  const build = (c) => {
-    const rings = []
-    for (let i = 0; i <= M; i++) rings.push(ring(c, t0 + (t1 - t0) * (i / M)))
-    return rings
-  }
-  // each face is a strip of A/B rows; winding gives outward normals (see the A/B order per face)
-  const faces = [
-    { g: 0, A: 'oP', B: 'oM', vA: 1, vB: 0 },          // outside
-    { g: 1, A: 'iP', B: 'oP', vA: 0.1, vB: 0.9 },      // +z edge
-    { g: 1, A: 'oM', B: 'iM', vA: 0.9, vB: 0.1 },      // -z edge
-    { g: 2, A: 'iM', B: 'iP', vA: 0, vB: 1 },          // inside
-  ]
-  const make = (rings) => {
-    const pos = [], uv = [], idx = [], groups = []
-    let base = 0
-    for (const f of faces) {
-      const start = idx.length
-      for (let i = 0; i <= M; i++) {
-        const r = rings[i], u = ((t1 - t0) * (i / M) * loopLen) / TILE
-        pos.push(r[f.A].x, r[f.A].y, r[f.A].z, r[f.B].x, r[f.B].y, r[f.B].z)
-        uv.push(u, f.vA, u, f.vB)
-        if (i < M) { const a = base + i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3) }
-      }
-      groups.push([start, idx.length - start, f.g])
-      base += (M + 1) * 2
-    }
-    const g = new BufferGeometry()
-    g.setAttribute('position', new Float32BufferAttribute(pos, 3))
-    g.setAttribute('uv', new Float32BufferAttribute(uv, 2))
-    g.setIndex(idx)
-    for (const [s, c, m] of groups) g.addGroup(s, c, m)
-    g.computeVertexNormals()
-    return g
-  }
-  const gO = make(build(open)), gF = make(build(flat))
-  const d = (a, b) => new Float32BufferAttribute(Array.from(b.array, (v, i) => v - a.array[i]), 3)
-  gO.morphAttributes.position = [d(gO.attributes.position, gF.attributes.position)]
-  gO.morphAttributes.normal = [d(gO.attributes.normal, gF.attributes.normal)]
-  gO.morphTargetsRelative = true
-  return gO
+function curvatureAtOffset(p) { // curvature of the ellipse offset that passes near p (approx.)
+  const t = Math.atan2(p.y / B, p.x / A)
+  const k = (A * B) / Math.pow(A * A * Math.sin(t) ** 2 + B * B * Math.cos(t) ** 2, 1.5)
+  return 1 / (1 / k + 2 * FOLD_R)
 }
-
-// a curved slab: the ring between radii r0 and r1 over angles -ha..ha (from the top), centred at (0, cy),
-// extruded across the strap (z) with rounded edges
-function arcSolid(cy, r0, r1, ha, depth, bevel) {
-  const s = new Shape()
-  const A = Math.PI / 2
-  s.moveTo(r0 * Math.cos(A + ha), cy + r0 * Math.sin(A + ha))
-  s.lineTo(r1 * Math.cos(A + ha), cy + r1 * Math.sin(A + ha))
-  s.absarc(0, cy, r1, A + ha, A - ha, true)
-  s.lineTo(r0 * Math.cos(A - ha), cy + r0 * Math.sin(A - ha))
-  s.absarc(0, cy, r0, A - ha, A + ha, false)
-  const g = new ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 48 })
-  g.translate(0, 0, -depth / 2)
-  return g
+const dir = (th) => new Vector2(Math.cos(th), Math.sin(th))
+function endFrame(pts) {
+  const a = pts[pts.length - 2], b = pts[pts.length - 1]
+  return { p: b.clone(), th: Math.atan2(b.y - a.y, b.x - a.x) }
 }
-
-function extrudeRounded(l, w, r, depth, bevel) {
-  const s = new Shape()
-  const x = -l / 2, y = -w / 2
-  s.moveTo(x + r, y)
-  s.lineTo(x + l - r, y); s.quadraticCurveTo(x + l, y, x + l, y + r)
-  s.lineTo(x + l, y + w - r); s.quadraticCurveTo(x + l, y + w, x + l - r, y + w)
-  s.lineTo(x + r, y + w); s.quadraticCurveTo(x, y + w, x, y + w - r)
-  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y)
-  const g = new ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 5, curveSegments: 16 })
-  g.rotateX(-Math.PI / 2)
-  // ExtrudeGeometry's uvs are in mm; scale them so the brushed texture tiles every 20 mm
-  const uv = g.attributes.uv
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 20, uv.getY(i) / 20)
-  return g
-}
-
-// ---------------------------------------------------------------- textures
-function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
-function finish(c, color, aniso) {
-  const t = new CanvasTexture(c)
-  if (color) t.colorSpace = SRGBColorSpace
-  t.wrapS = t.wrapT = RepeatWrapping
-  t.anisotropy = aniso
-  return t
-}
-// normal map from a height map (Sobel)
-function normalFrom(hc, strength) {
-  const w = hc.width, h = hc.height
-  const src = hc.getContext('2d').getImageData(0, 0, w, h).data
-  const out = canvas(w, h), o = out.getContext('2d'), img = o.createImageData(w, h)
-  const H = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const dx = (H(x + 1, y - 1) + 2 * H(x + 1, y) + H(x + 1, y + 1)) - (H(x - 1, y - 1) + 2 * H(x - 1, y) + H(x - 1, y + 1))
-    const dy = (H(x - 1, y + 1) + 2 * H(x, y + 1) + H(x + 1, y + 1)) - (H(x - 1, y - 1) + 2 * H(x, y - 1) + H(x + 1, y - 1))
-    let nx = -dx * strength, ny = dy * strength, nz = 1
-    const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l
-    const i = (y * w + x) * 4
-    img.data[i] = (nx * 0.5 + 0.5) * 255; img.data[i + 1] = (ny * 0.5 + 0.5) * 255; img.data[i + 2] = (nz * 0.5 + 0.5) * 255; img.data[i + 3] = 255
+function arcResample(pts, ds) {
+  const out = [pts[0].clone()]
+  let carry = 0
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], seg = a.distanceTo(b)
+    let d = ds - carry
+    while (d <= seg) { out.push(a.clone().lerp(b, d / seg)); d += ds }
+    carry = seg - (d - ds)
   }
-  o.putImageData(img, 0, 0)
   return out
 }
 
-// u runs along the strap (one tile = 26 mm), v across its 24 mm width
-function fabricTextures(aniso) {
-  const W = 1024, Hh = 512
-  const ribs = 18                       // about 1.45 mm a rib, as in the photo
-  const rw = W / ribs
-  const edge = Math.round(Hh * 1.2 / SW) // grey binding, about 1.2 mm each side
+const REF = closedReference()
+const N = REF.length
+const L = (N - 1) * DS
+const K = new Float32Array(N) // closed curvature per sample
+for (let i = 1; i < N - 1; i++) {
+  const a = Math.atan2(REF[i].y - REF[i - 1].y, REF[i].x - REF[i - 1].x)
+  const b = Math.atan2(REF[i + 1].y - REF[i].y, REF[i + 1].x - REF[i].x)
+  let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI
+  K[i] = d / DS
+}
+// the pod sits where the ellipse crosses -X (t = pi)
+const S_POD_I = nearestIndex(new Vector2(-A, 0))
+function nearestIndex(v) { let best = 0, bd = Infinity; for (let i = 0; i < N; i++) { const d = REF[i].distanceToSquared(v); if (d < bd) { bd = d; best = i } } return best }
+const POD_P = REF[S_POD_I].clone()
+const POD_TH = Math.atan2(REF[S_POD_I + 1].y - REF[S_POD_I - 1].y, REF[S_POD_I + 1].x - REF[S_POD_I - 1].x)
 
-  // --- outside: ribbed knit
-  const c = canvas(W, Hh), g = c.getContext('2d')
-  const hc = canvas(W, Hh), h = hc.getContext('2d')
-  g.fillStyle = '#121315'; g.fillRect(0, 0, W, Hh)
-  h.fillStyle = '#000'; h.fillRect(0, 0, W, Hh)
-  // each rib is a round cord: shaded like a cylinder, with a fine twist running across it
-  for (let i = 0; i < ribs; i++) {
-    const x0 = i * rw
-    for (const [ctx, light, mid, dark] of [[g, '#55575d', '#2a2b2f', '#09090a'], [h, '#ffffff', '#8c8c8c', '#000000']]) {
-      const gr = ctx.createLinearGradient(x0, 0, x0 + rw, 0)
-      gr.addColorStop(0, dark); gr.addColorStop(0.18, mid); gr.addColorStop(0.45, light); gr.addColorStop(0.62, mid); gr.addColorStop(0.92, dark); gr.addColorStop(1, dark)
-      ctx.fillStyle = gr; ctx.fillRect(x0, 0, rw, Hh)
-    }
-    // twist: short slanted dark strokes up the cord
-    g.save(); h.save()
-    g.beginPath(); g.rect(x0, 0, rw, Hh); g.clip(); h.beginPath(); h.rect(x0, 0, rw, Hh); h.clip()
-    for (let y = -rw; y < Hh + rw; y += 7) {
-      g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 1.6
-      g.beginPath(); g.moveTo(x0, y + rw * 0.55); g.lineTo(x0 + rw, y); g.stroke()
-      h.strokeStyle = 'rgba(0,0,0,0.55)'; h.lineWidth = 1.6
-      h.beginPath(); h.moveTo(x0, y + rw * 0.55); h.lineTo(x0 + rw, y); h.stroke()
-    }
-    g.restore(); h.restore()
+// Centreline for given curl c (0 flat .. 1 closed) and thread d (mm the strap is slid back
+// through the pod; 0 = home). Writes positions and outward normals per sample.
+function centreline(c, d, P, O) {
+  const sp = S_POD_I * DS + d // strap length at the pod centre
+  const kAt = (s) => {
+    const rel = s - sp
+    if (Math.abs(rel) <= POD_HALF + 4) return sample(K, (S_POD_I * DS + rel) / DS) // pod holds its curve
+    return c * sample(K, s / DS)
   }
-  // tiny fibre noise
-  const noise = (ctx, a) => { for (let n = 0; n < 9000; n++) { ctx.fillStyle = `rgba(255,255,255,${Math.random() * a})`; ctx.fillRect(Math.random() * W, Math.random() * Hh, 1 + Math.random() * 2, 1) } }
-  noise(g, 0.06)
-  bindEdges(g, h, W, Hh, edge)
-
-  // --- inside: soft loop fabric with stitching inside the binding
-  const lc = canvas(W, Hh), l = lc.getContext('2d')
-  const lh = canvas(W, Hh), lhx = lh.getContext('2d')
-  l.fillStyle = '#1b1c1f'; l.fillRect(0, 0, W, Hh)
-  lhx.fillStyle = '#808080'; lhx.fillRect(0, 0, W, Hh)
-  for (let n = 0; n < 60000; n++) {
-    const x = Math.random() * W, y = Math.random() * Hh, v = Math.random()
-    l.fillStyle = `rgba(${v > 0.5 ? '255,255,255' : '0,0,0'},${0.05 + Math.random() * 0.07})`; l.fillRect(x, y, 2, 2)
-    lhx.fillStyle = `rgba(${v > 0.5 ? '255,255,255' : '0,0,0'},0.35)`; lhx.fillRect(x, y, 2, 2)
+  const i0 = Math.round(sp / DS)
+  const fill = (i, p, th) => { P[i * 2] = p.x; P[i * 2 + 1] = p.y; O[i * 2] = Math.sin(th); O[i * 2 + 1] = -Math.cos(th) }
+  // integrate outward from the pod centre both ways (index may sit outside 0..N-1 while threading)
+  let p = POD_P.clone(), th = POD_TH
+  for (let i = i0; i < N; i++) {
+    if (i >= 0) fill(i, p, th)
+    th += kAt(i * DS) * DS; p.add(dir(th).multiplyScalar(DS))
   }
-  bindEdges(l, lhx, W, Hh, edge)
-  for (const y of [edge + 10, Hh - edge - 14]) {
-    for (let x = 6; x < W; x += 34) {
-      l.fillStyle = '#8e9095'; l.fillRect(x, y, 20, 4)
-      lhx.fillStyle = '#fff'; lhx.fillRect(x, y, 20, 4)
-    }
+  p = POD_P.clone(); th = POD_TH
+  for (let i = i0; i >= 0; i--) {
+    if (i < N) fill(i, p, th)
+    th -= kAt(i * DS) * DS; p.sub(dir(th).multiplyScalar(DS))
   }
-
-  // --- edges: binding tape only
-  const bc = canvas(256, 64), b = bc.getContext('2d')
-  b.fillStyle = '#4e5055'; b.fillRect(0, 0, 256, 64)
-  for (let x = 0; x < 256; x += 4) { b.fillStyle = 'rgba(0,0,0,0.18)'; b.fillRect(x, 0, 1, 64) }
-
-  return {
-    knit: finish(c, true, aniso), knitN: finish(normalFrom(hc, 2.6), false, aniso),
-    loop: finish(lc, true, aniso), loopN: finish(normalFrom(lh, 1.2), false, aniso),
-    binding: finish(bc, true, aniso),
+  if (i0 >= N) { // pod beyond the strap's end: integrate down from the pod to the strap
+    p = POD_P.clone(); th = POD_TH
+    for (let i = i0; i >= 0; i--) { if (i < N) fill(i, p, th); th -= kAt(i * DS) * DS; p.sub(dir(th).multiplyScalar(DS)) }
   }
 }
-function bindEdges(g, h, W, H, e) {
-  for (const y of [0, H - e]) {
-    const gr = g.createLinearGradient(0, y, 0, y + e)
-    const top = y === 0
-    gr.addColorStop(0, top ? '#4a4c51' : '#686a6f'); gr.addColorStop(1, top ? '#686a6f' : '#4a4c51')
-    g.fillStyle = gr; g.fillRect(0, y, W, e)
-    for (let x = 0; x < W; x += 5) { g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(x, y, 1.2, e) }
-    h.fillStyle = '#b0b0b0'; h.fillRect(0, y, W, e)
-  }
-  // a thin dark seam where binding meets the body
-  g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(0, e, W, 2); g.fillRect(0, H - e - 2, W, 2)
-  h.fillStyle = '#000'; h.fillRect(0, e, W, 2); h.fillRect(0, H - e - 2, W, 2)
-}
+function sample(arr, x) { const i = Math.max(0, Math.min(arr.length - 2, Math.floor(x))); const f = Math.min(1, Math.max(0, x - i)); return arr[i] * (1 - f) + arr[i + 1] * f }
 
-// fine streaks along the pod's length, for brushed metal
-function brushedTexture(aniso) {
-  const c = canvas(512, 512), g = c.getContext('2d')
-  g.fillStyle = '#7a7a7a'; g.fillRect(0, 0, 512, 512)
-  for (let n = 0; n < 2600; n++) {
-    const y = Math.random() * 512, v = 90 + Math.random() * 90
-    g.fillStyle = `rgba(${v},${v},${v},0.5)`
-    g.fillRect(Math.random() * 512 - 100, y, 80 + Math.random() * 300, 1)
+// ---------------------------------------------------------------- textures
+function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
+function heightToNormal(hgt, w, h, strength) {
+  const c = canvas(w, h), ctx = c.getContext('2d'), img = ctx.createImageData(w, h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const l = hgt[y * w + ((x - 1 + w) % w)], r = hgt[y * w + ((x + 1) % w)]
+    const u = hgt[((y - 1 + h) % h) * w + x], d = hgt[((y + 1) % h) * w + x]
+    let nx = (l - r) * strength, ny = (d - u) * strength, nz = 1
+    const n = Math.hypot(nx, ny, nz); nx /= n; ny /= n; nz /= n
+    const k = (y * w + x) * 4
+    img.data[k] = (nx * 0.5 + 0.5) * 255; img.data[k + 1] = (ny * 0.5 + 0.5) * 255; img.data[k + 2] = (nz * 0.5 + 0.5) * 255; img.data[k + 3] = 255
   }
-  return finish(c, false, aniso)
+  ctx.putImageData(img, 0, 0); return c
 }
-
-async function logoTexture() {
-  try { await document.fonts.load('italic 700 200px Archivo') } catch {}
-  const c = canvas(256, 256), g = c.getContext('2d')
-  g.fillStyle = '#ffffff'
-  g.font = 'italic 700 230px Archivo, system-ui, sans-serif'
-  g.textAlign = 'center'; g.textBaseline = 'middle'
-  g.fillText('R', 128, 140)
-  const t = new CanvasTexture(c)
-  t.colorSpace = SRGBColorSpace
+function rand(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296) }
+function tex(c, aniso, srgb) {
+  const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = aniso
+  if (srgb) t.colorSpace = SRGBColorSpace
   return t
 }
+// 16 cords along u (17.6 mm) x 17.6 mm across. Each cord is a twisted yarn: a rounded rib with
+// diagonal plies, crests catching grey light (photo: near-black valleys, grey crests).
+function wovenTextures(aniso) {
+  const w = 512, h = 512, hgt = new Float32Array(w * h), cords = 16, R = rand(7)
+  const jitter = Array.from({ length: cords }, () => R() * 0.4)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const cu = (x / w) * cords, ci = Math.floor(cu), ph = cu - ci
+    const rib = Math.pow(Math.sin(Math.PI * ph), 0.55)
+    const ply = 0.5 + 0.5 * Math.sin(2 * Math.PI * ((y / h) * 44 + ph * 1.6 + jitter[ci]))
+    hgt[y * w + x] = rib * (0.72 + 0.28 * ply)
+  }
+  const col = canvas(w, h), cx = col.getContext('2d'), img = cx.createImageData(w, h)
+  const rough = canvas(w, h), rx = rough.getContext('2d'), rimg = rx.createImageData(w, h)
+  for (let i = 0; i < w * h; i++) {
+    const v = hgt[i], g = 18 + 62 * Math.pow(v, 2.2)
+    img.data[i * 4] = g; img.data[i * 4 + 1] = g + 1; img.data[i * 4 + 2] = g + 4; img.data[i * 4 + 3] = 255
+    const r = 255 * (0.95 - 0.22 * v); rimg.data[i * 4] = rimg.data[i * 4 + 1] = rimg.data[i * 4 + 2] = r; rimg.data[i * 4 + 3] = 255
+  }
+  cx.putImageData(img, 0, 0); rx.putImageData(rimg, 0, 0)
+  return { map: tex(col, aniso, true), normal: tex(heightToNormal(hgt, w, h, 9), aniso), rough: tex(rough, aniso) }
+}
+function loopTextures(aniso) { // soft loop fabric: fine fuzz, no ribs
+  const w = 256, h = 256, hgt = new Float32Array(w * h), R = rand(3)
+  for (let i = 0; i < w * h; i++) hgt[i] = R()
+  for (let k = 0; k < 2; k++) for (let i = 0; i < w * h; i++) hgt[i] = (hgt[i] + hgt[(i + 1) % (w * h)] + hgt[(i + w) % (w * h)]) / 3
+  const col = canvas(w, h), cx = col.getContext('2d'), img = cx.createImageData(w, h)
+  for (let i = 0; i < w * h; i++) { const g = 20 + 26 * hgt[i]; img.data[i * 4] = g; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = g + 3; img.data[i * 4 + 3] = 255 }
+  cx.putImageData(img, 0, 0)
+  return { map: tex(col, aniso, true), normal: tex(heightToNormal(hgt, w, h, 3), aniso) }
+}
+function bindingTexture(aniso) { // grey tape, fine twill
+  const w = 128, h = 128, c = canvas(w, h), x = c.getContext('2d')
+  x.fillStyle = '#6d6f73'; x.fillRect(0, 0, w, h)
+  x.strokeStyle = 'rgba(30,31,34,0.45)'; x.lineWidth = 1.2
+  for (let i = -h; i < w; i += 6) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + h, h); x.stroke() }
+  return tex(c, aniso, true)
+}
+function stitchTexture(aniso) { // the tail's dashed stitching, laid along u
+  const w = 256, h = 64, c = canvas(w, h), x = c.getContext('2d')
+  x.clearRect(0, 0, w, h); x.fillStyle = '#7a7c80'
+  for (let i = 0; i < w; i += 32) x.fillRect(i, 28, 18, 6)
+  return tex(c, aniso, true)
+}
+function brushedTexture(aniso) { // streaks along the bar for the anisotropic highlight
+  const w = 512, h = 64, c = canvas(w, h), x = c.getContext('2d'), R = rand(11)
+  x.fillStyle = '#808080'; x.fillRect(0, 0, w, h)
+  for (let i = 0; i < 900; i++) { const g = 100 + R() * 70; x.fillStyle = `rgba(${g},${g},${g},0.35)`; x.fillRect(R() * w, R() * h, 40 + R() * 200, 1) }
+  return tex(c, aniso)
+}
+
+// ---------------------------------------------------------------- geometry helpers
+// Sweep a closed section (list of [r, z, material]) along a centreline (positions + outward
+// normals in the XY plane). u = length in mm, v = distance around the section in mm.
+function sweep(P, O, from, to, section, groups) {
+  const n = to - from + 1, m = section.length
+  const pos = new Float32Array(n * (m + 1) * 3), uv = new Float32Array(n * (m + 1) * 2)
+  const vAt = [0]
+  for (let j = 1; j <= m; j++) { const a = section[j - 1], b = section[j % m]; vAt.push(vAt[j - 1] + Math.hypot(a[0] - b[0], a[1] - b[1])) }
+  const geo = new BufferGeometry()
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+  const idx = []
+  const mats = section.map((p) => p[2] ?? 0)
+  for (let j = 0; j < m; j++) idx[j] = []
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < m; j++) {
+    const a = i * (m + 1) + j, b = a + 1, c = a + m + 1, d = c + 1
+    idx[j].push(a, c, b, b, c, d)
+  }
+  const index = []
+  const byMat = new Map()
+  for (let j = 0; j < m; j++) { const k = mats[j]; if (!byMat.has(k)) byMat.set(k, []); byMat.get(k).push(...idx[j]) }
+  for (const [k, list] of byMat) { geo.addGroup(index.length, list.length, groups ? groups[k] ?? k : k); index.push(...list) }
+  geo.setIndex(index)
+  geo.userData = { P, O, from, to, section, vAt }
+  restroke(geo)
+  return geo
+}
+function restroke(geo) {
+  const { P, O, from, to, section, vAt } = geo.userData
+  const pos = geo.attributes.position.array, uv = geo.attributes.uv.array, m = section.length
+  for (let i = 0; i <= to - from; i++) {
+    const s = from + i, px = P[s * 2], py = P[s * 2 + 1], ox = O[s * 2], oy = O[s * 2 + 1]
+    for (let j = 0; j <= m; j++) {
+      const [r, z] = section[j % m], k = (i * (m + 1) + j)
+      pos[k * 3] = px + ox * r; pos[k * 3 + 1] = py + oy * r; pos[k * 3 + 2] = z
+      uv[k * 2] = s * DS; uv[k * 2 + 1] = vAt[j]
+    }
+  }
+  geo.attributes.position.needsUpdate = true; geo.attributes.uv.needsUpdate = true
+  geo.computeVertexNormals(); geo.computeBoundingSphere()
+}
+
+// ---------------------------------------------------------------- the band
+export async function buildBand(aniso = 8) {
+  const group = new Group()
+  const woven = wovenTextures(aniso), loop = loopTextures(aniso)
+  const tile = (t, u, v) => { t.repeat.set(1 / u, 1 / v); return t }
+  for (const t of [woven.map, woven.normal, woven.rough]) tile(t, 17.6, 17.6)
+  for (const t of [loop.map, loop.normal]) tile(t, 12, 12)
+  const bindingMap = tile(bindingTexture(aniso), 6, 6)
+  const stitch = stitchTexture(aniso); stitch.repeat.set(1 / 8, 1)
+
+  const mWoven = new MeshPhysicalMaterial({ map: woven.map, normalMap: woven.normal, normalScale: new Vector2(1.1, 1.1), roughnessMap: woven.rough, roughness: 1, specularIntensity: 0.45, envMapIntensity: 0.55 })
+  const mLoop = new MeshPhysicalMaterial({ map: loop.map, normalMap: loop.normal, normalScale: new Vector2(0.5, 0.5), roughness: 0.96, specularIntensity: 0.3, envMapIntensity: 0.4 })
+  const mBind = new MeshStandardMaterial({ map: bindingMap, roughness: 0.88, envMapIntensity: 0.5 })
+  const brushed = brushedTexture(aniso)
+  // black anodized aluminium: a dark satin coat over metal, brushed along the bars
+  const metal = (o = {}) => new MeshPhysicalMaterial({ color: 0x1b1c1f, metalness: 0.85, roughness: 0.42, anisotropy: 0.5, anisotropyMap: brushed, envMapIntensity: 0.6, ...o })
+  const mFrame = metal()
+  const mBar = metal({ roughness: 0.34 })
+  const mEngrave = new MeshPhysicalMaterial({ color: 0x9c9ea3, metalness: 1, roughness: 0.42 })
+  const mGlass = new MeshPhysicalMaterial({ color: 0x050506, roughness: 0.06, clearcoat: 1, metalness: 0 })
+  const mPin = new MeshPhysicalMaterial({ color: 0xd2a650, metalness: 1, roughness: 0.22 })
+  const mLed = new MeshBasicMaterial({ color: 0x2bff88 })
+
+  // ---- strap: outer face woven, inner face loop fabric, grey binding round both edges
+  const P = new Float32Array(N * 2), O = new Float32Array(N * 2)
+  centreline(1, 0, P, O)
+  const half = W / 2, t = T / 2
+  const zs = [-half, -half + BIND, half - BIND, half]
+  // outer face: binding | woven | binding; edge round; inner face: binding | loop | binding
+  const edge = (zc, sgn) => { const o = []; for (let i = 0; i <= 6; i++) { const a = Math.PI / 2 - Math.PI * (i / 6); o.push([t * Math.sin(a), zc + sgn * t * 0.9 * Math.cos(a), 1]) } return o }
+  // each point's material colours the segment that starts at it
+  const section = [
+    [t, zs[1], 0],                     // outer face, woven, between the bindings
+    [t, zs[2], 1], ...edge(zs[3], 1),  // binding over the far edge
+    [-t, zs[2], 2],                    // inner face, loop fabric
+    [-t, zs[1], 1], ...edge(zs[0], -1).reverse(), // binding over the near edge
+  ]
+  const strapGeo = sweep(P, O, 0, N - 1, section, null)
+  const strap = new Mesh(strapGeo, [mWoven, mBind, mLoop])
+  strap.castShadow = strap.receiveShadow = true
+  group.add(strap)
+
+  // stitching on the folded tail (outer side after the fold is the loop face)
+  const tailFrom = N - Math.round(TAIL / DS) + 4
+  const stitchGeo = sweep(P, O, tailFrom, N - 3, [[-t - 0.02, -half + 2.2, 0], [-t - 0.02, -half + 2.6, 0], [-t - 0.02, half - 2.6, 1], [-t - 0.02, half - 2.2, 1]], null)
+  const stitchMat = new MeshBasicMaterial({ map: stitch, transparent: true, alphaTest: 0.5, color: 0xffffff })
+  const hiddenMat = new MeshBasicMaterial({ visible: false })
+  const stitches = new Mesh(stitchGeo, [stitchMat, hiddenMat])
+  group.add(stitches)
+
+  // ---- pod: a curved bezel. Two end bars and two grooved rails frame the strap, which sits
+  // 1.6 mm below the rim; the body fills the space under the strap. Pieces are swept along the
+  // pod's arc with sections that change along it, so the plan-view corners are round.
+  const pod = new Group()
+  const PP = new Float32Array(N * 2), PO = new Float32Array(N * 2)
+  centreline(1, 0, PP, PO)
+  const at = (u) => { // frame at u mm from the pod centre (+u toward the wide, lower bar)
+    const x = S_POD_I + u / DS, i = Math.floor(x), f = x - i
+    const g = (a, k) => a[i * 2 + k] * (1 - f) + a[(i + 1) * 2 + k] * f
+    return { x: g(PP, 0), y: g(PP, 1), ox: g(PO, 0), oy: g(PO, 1) }
+  }
+  const TOP = 2.4, BOT = -7.4, EDGE = 14.5, OPEN = 11.3, U0 = -24.6, U1 = 24.6, IN0 = -20.4, IN1 = 18.0, RC = 4.6
+  const inset = (u) => { // plan-view corner rounding at both ends
+    const d = Math.max(0, u - (U1 - RC), (U0 + RC) - u)
+    return RC - Math.sqrt(Math.max(0, RC * RC - d * d))
+  }
+  const roundBox = (r0, r1, z0, z1, rt, rb, seg = 4) => { // counter-clockwise in (r, z), like the strap
+    const o = [], arc = (cr, cz, rad, a0) => { for (let k = 0; k <= seg; k++) { const a = a0 + (Math.PI / 2) * (k / seg); o.push([cr + rad * Math.cos(a), cz + rad * Math.sin(a)]) } }
+    arc(r1 - rt, z1 - rt, rt, 0); arc(r0 + rb, z1 - rb, rb, Math.PI / 2)
+    arc(r0 + rb, z0 + rb, rb, Math.PI); arc(r1 - rt, z0 + rt, rt, 1.5 * Math.PI)
+    return o
+  }
+  const bar = (u0, u1) => podPart(at, u0, u1, 0.25, (u) => { const w = EDGE - inset(u); return roundBox(BOT, TOP, -w, w, 1.15, 1.4) }, mBar)
+  const railSec = (s) => {
+    const p = [[BOT, OPEN], [TOP, OPEN], [TOP, 13.6], [2.25, 14.05], [1.95, 14.35], [1.5, EDGE], [-0.9, EDGE], [-0.9, 14.0], [-2.1, 14.0], [-2.1, EDGE], [-6.2, EDGE], [-6.8, 14.35], [-7.2, 13.95], [BOT, 13.3]]
+    const q = p.map(([r, z]) => [r, s * z])
+    return s > 0 ? q : q.reverse()
+  }
+  pod.add(
+    bar(U0, IN0 + 0.2), bar(IN1 - 0.2, U1),
+    podPart(at, IN0, IN1, 0.5, () => railSec(1), mFrame),
+    podPart(at, IN0, IN1, 0.5, () => railSec(-1), mFrame),
+    podPart(at, IN0, IN1, 0.5, () => roundBox(BOT, -T / 2 - 0.06, -OPEN - 0.1, OPEN + 0.1, 0.01, 0.01, 1), mFrame),
+  )
+  // engraved R on the wide bar, upright when the pod stands with the wide bar at the bottom
+  const R = new Shape()
+  R.moveTo(0, 0).lineTo(1.45, 0).lineTo(1.45, 4.2).lineTo(3.0, 4.2).lineTo(5.15, 0).lineTo(6.9, 0).lineTo(4.65, 4.45)
+  R.quadraticCurveTo(6.45, 5.2, 6.45, 7.15).quadraticCurveTo(6.45, 10, 3.6, 10).lineTo(0, 10).lineTo(0, 0)
+  R.holes.push(new Path().moveTo(1.45, 5.6).lineTo(3.55, 5.6).quadraticCurveTo(4.95, 5.6, 4.95, 7.1).quadraticCurveTo(4.95, 8.6, 3.55, 8.6).lineTo(1.45, 8.6).lineTo(1.45, 5.6))
+  const rGeo = new ShapeGeometry(R, 8)
+  rGeo.translate(-3.45, -5, 0); rGeo.scale(0.4, 0.4, 1)
+  const rMesh = new Mesh(rGeo, mEngrave)
+  const fr = at((IN1 + U1) / 2)
+  const out = new Vector3(fr.ox, fr.oy, 0), up = new Vector3(-fr.oy, fr.ox, 0) // up = toward the narrow bar
+  rMesh.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(new Vector3(0, 0, 1), up.clone().negate(), out))
+  rMesh.position.set(fr.x + fr.ox * (TOP + 0.03), fr.y + fr.oy * (TOP + 0.03), 0)
+  pod.add(rMesh)
+  // underside: sensor window, green light, two charging pins
+  const fc = at(0)
+  const under = new Group()
+  under.position.set(fc.x + fc.ox * (BOT - 0.02), fc.y + fc.oy * (BOT - 0.02), 0)
+  under.rotation.z = Math.atan2(-fc.ox, fc.oy)
+  const win = new Mesh(new ShapeGeometry(roundRect(new Shape(), 0, 0, 11, 15, 3), 6), mGlass)
+  win.rotation.x = Math.PI / 2
+  const led = new Mesh(new CircleGeometry(0.9, 20), mLed)
+  led.rotation.x = Math.PI / 2; led.position.set(-2.2, -0.02, 0)
+  const led2 = led.clone(); led2.position.x = 2.2
+  under.add(win, led, led2)
+  for (const z of [-3.2, 3.2]) {
+    const pin = new Mesh(new CylinderGeometry(0.9, 0.9, 0.4, 20), mPin)
+    pin.position.set(14.5, -0.1, z); under.add(pin)
+  }
+  pod.add(under)
+  pod.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
+  group.add(pod)
+
+  // ---- buckle on the strap's sewn end: two chamfered cross bars and two lugs
+  const buckle = new Group()
+  const bshape = (w, h, c) => new Shape().moveTo(-w / 2, 0).lineTo(w / 2, 0).lineTo(w / 2, h - c).lineTo(w / 2 - c, h).lineTo(-w / 2 + c, h).lineTo(-w / 2, h - c).lineTo(-w / 2, 0)
+  const bOuter = new Mesh(new ExtrudeGeometry(bshape(7.5, 1.5, 0.5), { depth: 26, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.3, bevelSegments: 2 }), mBar)
+  bOuter.geometry.translate(0, t + 2.35, -13)
+  const bInner = new Mesh(new ExtrudeGeometry(bshape(7.5, 1.3, 0.4), { depth: 26, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.3, bevelSegments: 2 }), mBar)
+  bInner.geometry.translate(0, -t - 1.4, -13)
+  buckle.add(bOuter, bInner)
+  for (const z of [-13.6, 12.2]) {
+    const lug = new Mesh(new ExtrudeGeometry(roundRect(new Shape(), 0, 0, 4.6, 7.4, 1.4), { depth: 1.4, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.25, bevelSegments: 2 }), mBar)
+    lug.geometry.translate(0, t + 0.7 - 2.4, z)
+    buckle.add(lug)
+  }
+  buckle.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
+  group.add(buckle)
+
+  function placeBuckle() {
+    const i = 3, x = P[i * 2], y = P[i * 2 + 1], ox = O[i * 2], oy = O[i * 2 + 1]
+    buckle.position.set(x, y, 0); buckle.rotation.z = Math.atan2(-ox, oy)
+  }
+  placeBuckle()
+
+  let lastC = 1, lastD = 0
+  function setStrap(curl, thread) { // curl 0 flat .. 1 closed; thread mm slid out of the pod
+    if (Math.abs(curl - lastC) < 1e-4 && Math.abs(thread - lastD) < 1e-3) return
+    lastC = curl; lastD = thread
+    centreline(curl, thread, P, O)
+    restroke(strapGeo); restroke(stitchGeo); placeBuckle()
+  }
+
+  return {
+    group, pod, strap, buckle, stitches, led: [led, led2],
+    setStrap,
+    length: L, podIndex: S_POD_I, ds: DS,
+    // world position of a point on the strap (for labels)
+    strapWorld(s, v = new Vector3()) { const i = Math.max(0, Math.min(N - 1, Math.round(s / DS))); return v.set(P[i * 2], P[i * 2 + 1], 0).applyMatrix4(group.matrixWorld) },
+    strapCenter(v = new Vector3()) { // centroid of the strap's current shape, band frame
+      let x = 0, y = 0
+      for (let i = 0; i < N; i++) { x += P[i * 2]; y += P[i * 2 + 1] }
+      return v.set(x / N, y / N, 0)
+    },
+    podCenter: new Vector3(POD_P.x, POD_P.y, 0),
+    // strap slid this far is fully out of the pod (its end clear of the narrow bar)
+    threadClear: L - S_POD_I * DS + POD_HALF + 8,
+    podWorld(v = new Vector3()) { return v.set(POD_P.x, POD_P.y, 0).applyMatrix4(group.matrixWorld) },
+  }
+}
+
+// A rigid part swept along the pod's arc. secFn(u) gives the (r, z) section at u; every section
+// has the same point count. Both ends are capped.
+function podPart(at, u0, u1, step, secFn, mat) {
+  const us = []; for (let u = u0; u < u1 - 1e-6; u += step) us.push(u); us.push(u1)
+  const rings = us.map((u) => { const f = at(u); return secFn(u).map(([r, z]) => [f.x + f.ox * r, f.y + f.oy * r, z]) })
+  const m = rings[0].length, pos = [], idx = []
+  rings.forEach((ring) => { for (let j = 0; j <= m; j++) pos.push(...ring[j % m]) })
+  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < m; j++) {
+    const a = i * (m + 1) + j, b = a + 1, c = a + m + 1, d = c + 1
+    idx.push(a, c, b, b, c, d)
+  }
+  const cap = (ring, toward) => { // fan, wound to face `toward`
+    const base = pos.length / 3, ctr = [0, 0, 0]
+    ring.forEach((p) => { ctr[0] += p[0] / m; ctr[1] += p[1] / m; ctr[2] += p[2] / m })
+    ring.forEach((p) => pos.push(...p)); pos.push(...ctr)
+    const c = new Vector3(...ctr), p0 = new Vector3(...ring[0]), p1 = new Vector3(...ring[1])
+    const flip = p0.clone().sub(c).cross(p1.clone().sub(c)).dot(toward) < 0
+    for (let j = 0; j < m; j++) { const a = base + j, b = base + ((j + 1) % m), o = base + m; idx.push(...(flip ? [o, b, a] : [o, a, b])) }
+  }
+  const dirAt = (k) => new Vector3(...rings[k][0]).sub(new Vector3(...rings[k + (k === 0 ? 1 : -1)][0])).normalize()
+  cap(rings[0], dirAt(0)); cap(rings[rings.length - 1], dirAt(rings.length - 1))
+  const geo = new BufferGeometry()
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals()
+  return new Mesh(geo, mat)
+}
+
+function roundRect(shape, cx, cy, w, h, r) {
+  const x = cx - w / 2, y = cy - h / 2
+  shape.moveTo(x + r, y).lineTo(x + w - r, y).quadraticCurveTo(x + w, y, x + w, y + r).lineTo(x + w, y + h - r)
+    .quadraticCurveTo(x + w, y + h, x + w - r, y + h).lineTo(x + r, y + h).quadraticCurveTo(x, y + h, x, y + h - r)
+    .lineTo(x, y + r).quadraticCurveTo(x, y, x + r, y)
+  return shape
+}
+export { roundRect }
