@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ROVE retail box</title>
+<style>
+@font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; }
+* { box-sizing: border-box; margin: 0; }
+body { background: #0B0B0C; color: #E9E9EA; font: 16px/1.5 Archivo, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 20px clamp(16px, 3vw, 40px); }
+h1 { font-size: 18px; font-weight: 600; }
+h1 b { font-stretch: 125%; letter-spacing: 0.12em; margin-right: 10px; }
+nav { display: flex; gap: 20px; font-size: 14px; }
+nav a { color: #A3A3A6; text-decoration: none; }
+nav a:hover, nav a:focus-visible { color: #fff; }
+section { padding: 0 clamp(16px, 3vw, 40px) 40px; }
+h2 { font-size: 14px; font-weight: 500; color: #A3A3A6; margin-bottom: 10px; display: flex; justify-content: space-between; }
+h2 a { color: inherit; }
+/* each view is drawn at its full size and scaled down to the width there is */
+.frame { position: relative; width: 100%; overflow: hidden; border-radius: 12px; background: #000; }
+.frame iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1><b>ROVE</b>Retail box</h1>
+  <nav><a href="#sheet">Presentation</a><a href="#unboxing">Unboxing</a></nav>
+</header>
+<section id="sheet">
+  <h2>Presentation <a href="presentation.html">Open full size</a></h2>
+  <div class="frame" data-w="1920" data-h="1120"><iframe src="presentation.html" width="1920" height="1120" title="Presentation sheet"></iframe></div>
+</section>
+<section id="unboxing">
+  <h2>Unboxing, exploded <a href="unboxing.html">Open full size</a></h2>
+  <div class="frame" data-w="1920" data-h="1080"><iframe src="unboxing.html" width="1920" height="1080" title="Exploded unboxing"></iframe></div>
+</section>
+<script>
+{
+  const fit = () => {
+    for (const f of document.querySelectorAll('.frame')) {
+      const k = f.clientWidth / f.dataset.w
+      f.style.height = f.dataset.h * k + 'px'
+      f.querySelector('iframe').style.transform = `scale(${k})`
+    }
+  }
+  fit()
+  new ResizeObserver(fit).observe(document.body)
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ROVE unboxing</title>
+<style>
+@font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0B0B0C; color: #E9E9EA; font-family: Archivo, sans-serif; -webkit-font-smoothing: antialiased; }
+.xstage { position: absolute; inset: 0; background: radial-gradient(55% 70% at 62% 46%, #252527 0%, #111112 55%, #0A0A0B 100%); }
+.xstage::after { content: ''; position: absolute; inset: auto 0 0 0; height: 200px; background: linear-gradient(#0000, #00000066); pointer-events: none; }
+.x-camera { position: absolute; left: 62%; top: 50%; perspective: 5200px; perspective-origin: 0 -180px; }
+.x-ground, .x-ground * { transform-style: preserve-3d; }
+.x-ground { position: absolute; }
+.x-g { position: absolute; left: 0; top: 0; }
+.x-f { position: absolute; left: 0; top: 0; transform-origin: 0 0; backface-visibility: hidden; }
+.x-flat { transform-style: flat !important; }
+.x-guide { backface-visibility: visible; background: repeating-linear-gradient(#ffffff4d 0 6px, #0000 6px 12px); }
+.x-sheen { position: absolute; inset: 0; background: linear-gradient(125deg, #ffffff1a 0%, #ffffff00 40%, #00000000 70%, #00000047 100%); }
+img.x-band { position: absolute; z-index: 2; pointer-events: none; object-fit: fill;
+  -webkit-mask-image: radial-gradient(closest-side, #000 72%, #0000 100%); mask-image: radial-gradient(closest-side, #000 72%, #0000 100%);
+  filter: drop-shadow(0 26px 34px #000d); }
+.brand { position: absolute; left: 130px; top: 50%; transform: translateY(-50%); width: 470px; }
+.brand img { display: block; width: 100%; -webkit-mask-image: linear-gradient(90deg, #0000, #000 18%, #000 82%, #0000), linear-gradient(#0000, #000 22%, #000 78%, #0000); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, #0000, #000 18%, #000 82%, #0000), linear-gradient(#0000, #000 22%, #000 78%, #0000); mask-composite: intersect; }
+.brand p { margin-top: 28px; padding-left: 40px; max-width: 380px; font-size: 18px; line-height: 1.5; color: #A3A3A6; }
+#leaders { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+#leaders text { font-family: Archivo, sans-serif; letter-spacing: 0.22em; }
+</style>
+</head>
+<body>
+<div class="xstage" id="xstage"></div>
+<div class="brand"><img src="assets/wordmark.png" alt="ROVE, Own your health"></div>
+<svg id="leaders" width="1920" height="1080"></svg>
+<script src="explode.js"></script>
+<script>
+explode(document.getElementById('xstage'), { S: 2.4, x: -30, y: 196, lidZ: 222, bandZ: 128 }).then(({ lid, tray, band }) => {
+  const r = (el) => el.getBoundingClientRect()
+  const L = r(lid.east), B = r(band), T = r(tray.east)
+  const X = 1640
+  const items = [
+    [L.left + L.width * 0.5, L.top + L.height * 0.5, 250, 'LID'],
+    [B.right - B.width * 0.16, B.top + B.height * 0.52, 540, 'BAND'],
+    [T.left + T.width * 0.5, T.top + T.height * 0.5, 840, 'TRAY'],
+  ]
+  document.getElementById('leaders').innerHTML = items.map(([ax, ay, y, t]) => `
+    <path d="M${ax} ${ay}L${X - 70} ${y}H${X - 12}" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1" fill="none"/>
+    <circle cx="${ax}" cy="${ay}" r="3.5" fill="#E9E9EA"/>
+    <text x="${X}" y="${y + 6}" font-size="17" font-weight="500" fill="#E9E9EA">${t}</text>`).join('')
+  document.body.dataset.ready = '1'
+})
+</script>
+</body>
+</html>
