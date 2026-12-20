@@ -144,11 +144,11 @@ export async function createScene(canvas, { reduce = false } = {}) {
   tab.position.set(cw / 2 - t - 0.45, ch + 3 - tabH / 2, 0); tab.castShadow = true; carton.add(tab)
   const CARTON_HOME = v3(CUT.x, TRAY.h - ch + 0.3, CUT.z) // rim level with the tray top
   const SEAT = v3(0, t + 0.3 + podSize.y / 2, 0).add(podFromMid) // pod centre in the carton's frame
-  // pod stations: shown front and centre, then aside (clear of the strap, forward of it in z) while the strap
-  // rises, then over the strap and down onto its end. podAtPopEnd is the pod's place on the risen strap,
-  // where its face points straight up, so coming down onto it from above meets nothing.
+  // pod stations: shown front and centre (forward of the strap in z) while the strap rises, then over the strap and
+  // down onto its end. podAtPopEnd is the pod's place on the risen strap, where its face points straight up, so
+  // coming down onto it from above meets nothing. ASIDE is only a framing point for the camera
   const PRESENT = v3(0, 100, 40), ASIDE = v3(-125, 105, 40)
-  const OVER_END = podAtPopEnd.clone().add(v3(0, 45, 0))
+  const OVER_END = podAtPopEnd.clone().add(v3(0, 25, 0))
   const STRAP_TOP = HOLE.clone().add(v3(0, POP_TOP, 0))
 
   const drag = { yaw: 0, pitch: 0 }
@@ -232,10 +232,9 @@ export async function createScene(canvas, { reduce = false } = {}) {
     [1.27, PRESENT, 82, 12, 250, 0.15],
     [1.32, PRESENT, 86, 10, 240, 0.15],
     [1.4, ASIDE.clone().lerp(STRAP_TOP, 0.55).setY(105), 86, 18, 560, 0.15],
-    [1.5, ASIDE.clone().lerp(STRAP_TOP, 0.55), 88, 16, 580, 0.15],
-    [1.61, podAtPopEnd.clone().lerp(STRAP_TOP, 0.4), 90, 18, 430, 0.15],
-    [1.76, podAtPopEnd.clone().lerp(STRAP_TOP, 0.4), 94, 20, 420, 0.15],
-    [1.86, podAtPopEnd.clone().lerp(podShow, 0.5), 110, 20, 360, 0.15],
+    [1.47, podAtPopEnd.clone().lerp(STRAP_TOP, 0.4), 90, 18, 430, 0.15], // threading 1.45 to 1.65
+    [1.65, podAtPopEnd.clone().lerp(STRAP_TOP, 0.4), 94, 20, 420, 0.15],
+    [1.75, podAtPopEnd.clone().lerp(podShow, 0.5), 110, 20, 360, 0.15], // wrap 1.65 to 1.82, fold to 1.94
     [1.95, v3(0, 150, 0), 128, 16, 270, 0.15],
     [2.0, v3(0, 150, 0), 128, 16, 260, 0.15],
     [2.5, v3(-16, 150, 0), 70, 8, 210, -0.16],
@@ -257,19 +256,22 @@ export async function createScene(canvas, { reduce = false } = {}) {
     const pull = ease(seg(u, 0.09, 0.2))      // carton out of the tray
     const podUp = ease(seg(u, 0.18, 0.27))    // pod out of the carton, to be shown
     const cartonGone = ease(seg(u, 0.24, 0.34))
-    const aside = ease(seg(u, 0.32, 0.38))    // pod steps aside
-    const pop = seg(u, 0.36, 0.5)             // strap rises out of its compartment, curled
-    const sink = ease(seg(u, 0.5, 0.62))      // empty box leaves before anything comes near it
-    const back1 = ease(seg(u, 0.5, 0.55)), back2 = ease(seg(u, 0.55, 0.58)), back3 = ease(seg(u, 0.58, 0.61))
-    const thread = ease(seg(u, 0.61, 0.76))   // strap slides through the still pod
-    const wrap = ease(seg(u, 0.76, 0.9))      // wraps closed from the pod out; the end runs on, curled, through the buckle
-    const fold = ease(seg(u, 0.9, 0.99))      // then the end rolls over and lies flush along the loop
+    // no pause: the pod goes straight over the rising strap and threading starts as it arrives
+    const pop = seg(u, 0.34, 0.46)            // strap rises out of its compartment, curled
+    const sink = ease(seg(u, 0.42, 0.54))     // empty box leaves
+    const back1 = ease(seg(u, 0.36, 0.41)), back2 = ease(seg(u, 0.41, 0.43)), back3 = ease(seg(u, 0.43, 0.45)) // pod: up, over, down onto the end
+    const thread = ease(seg(u, 0.45, 0.65))   // strap slides through the still pod
+    // phones: the box slides out sideways once the strap is clear of it (sinking, it would pass under the copy panel)
+    const leave = narrow ? ease(seg(u, 0.36, 0.44)) : 0
+    const wrap = ease(seg(u, 0.65, 0.82))     // wraps closed from the pod out; the end runs on, curled, through the buckle
+    const F0 = 0.82, F1 = 0.94
+    const fold = ease(seg(u, F0, F1))         // then the end rolls over and lies flush along the loop
     const light = clamp(S - 2), detail = clamp(S - 3), rest = clamp(S - 4)
 
     // hero: the closed box turns slowly
     const idle = S < 1.2 ? 1 - seg(S, 0.9, 1.15) : 0
     box.rotation.y = idle * (0.25 * Math.sin(time * 0.35) - 0.35)
-    box.position.y = -320 * sink
+    box.position.set(300 * leave, -320 * sink, 0)
 
     // lid lifts, tilts and drifts away up and back
     lid.position.set(lerp(0, -70, away), lerp(0, 120, lift) + 260 * away, lerp(0, -160, away))
@@ -283,31 +285,28 @@ export async function createScene(canvas, { reduce = false } = {}) {
     carton.visible = cartonGone < 0.999
     carton.updateMatrixWorld(true)
 
-    // the pod rides in the carton, lifts out along the carton's own up, and is shown; then it steps aside,
-    // and later comes back over the strap and down onto its end
+    // the pod rides in the carton, lifts out along the carton's own up, and is shown; once the strap is up it goes
+    // over the strap and down onto its end
     const seatW = SEAT.clone().applyMatrix4(carton.matrixWorld)
     const upC = v3(0, 1, 0).applyQuaternion(carton.getWorldQuaternion(tmpQ))
     const lifted = seatW.clone().addScaledVector(upC, podSize.y + 6)
     const shown = new Quaternion().setFromEuler(new Euler(MathUtils.degToRad(24), 0, 0)).premultiply(Rflat) // face tipped to camera
-    podFree.p.copy(seatW).lerp(lifted, ease(seg(podUp, 0, 0.45))).lerp(PRESENT, ease(seg(podUp, 0.35, 1))).lerp(ASIDE, aside)
-      .lerp(OVER_END.clone().setZ(ASIDE.z), back1).lerp(OVER_END, back2).lerp(podAtPopEnd, back3)
+    podFree.p.copy(seatW).lerp(lifted, ease(seg(podUp, 0, 0.45))).lerp(PRESENT, ease(seg(podUp, 0.35, 1)))
+      .lerp(OVER_END.clone().setZ(PRESENT.z), back1).lerp(OVER_END, back2).lerp(podAtPopEnd, back3)
     podFree.q.copy(tmpQ).multiply(Rflat).slerp(shown, ease(seg(podUp, 0.35, 1))).slerp(Rflat, back1)
 
     // strap: coiled below the carton, springs up and open, then threads and curls shut
     const curlNow = pop <= 0 ? CURL_COIL : lerp(CURL_COIL, CURL_OPEN, out(pop))
     const threadNow = lerp(clear, 0, thread)
     // fabric: a soft travelling give while the strap is out and moving, gone once the band is closed
-    const flex = u > 0.3 && u < 0.99 ? (0.0025 + 0.006 * (Math.sin(Math.PI * pop) + Math.sin(Math.PI * thread) + Math.sin(Math.PI * wrap))) * (1 - seg(u, 0.9, 0.99)) : 0
+    const flex = u > 0.3 && u < F1 ? (0.0025 + 0.006 * (Math.sin(Math.PI * pop) + Math.sin(Math.PI * thread) + Math.sin(Math.PI * wrap))) * (1 - seg(u, F0, F1)) : 0
     // packed with the end straight, carrying on the coil's spiral; it rolls over once the loop is closed
     const foldNow = wrap > 0 || thread > 0 ? fold : 0
     band.setStrap(curlNow, threadNow, foldNow, wrap, reduce ? 0 : flex, time * 2.4)
     // packed under the carton: it shows once the carton's floor has lifted above it, so lifting the carton reveals it
     band.strap.visible = band.stitches.visible = band.buckle.visible = 64 * pull > ch - 1.3 || S >= 2
-    if (u < 0.5) { // strap anchored by its centre over the hole, rising
+    if (thread === 0 && pop < 1) { // strap anchored by its centre over the hole, rising
       placeGroup(Rflat, band.strapCenter(tmpV), HOLE.clone().add(v3(0, lerp(POP_FROM, POP_TOP, spring(pop)), 0)))
-      placePod(podFree.p, podFree.q, 0)
-    } else if (thread === 0) { // strap holds still up top; the pod comes back to its end
-      placeGroup(Rflat, popAnchor, STRAP_TOP)
       placePod(podFree.p, podFree.q, 0)
     } else { // anchored by the pod, which stays put while the strap slides through; then the closed band rises
       const q = Rflat.clone().slerp(new Quaternion(), wrap)
@@ -328,8 +327,8 @@ export async function createScene(canvas, { reduce = false } = {}) {
     const pulse = light > 0.15 && light < 0.95 ? 0.55 + 0.45 * Math.max(0, Math.sin(time * 4.2)) : 0.35
     for (const l of band.led) l.material.color.setRGB(0.17 * pulse, 1.0 * pulse, 0.53 * pulse)
     glow.intensity = 3 * Math.sin(Math.PI * light)
-    box.visible = S < (narrow ? 1.4 : 1.9) // phones: the tray slides under the copy panel by 1.4, where it would show through as a grey ghost
-    floor.visible = box.visible // shadows only while the box is on the table: under parts floating mid-air they read as grey smudges
+    box.visible = S < 1.9 && leave < 0.999
+    floor.visible = box.visible && sink < 0.01 && leave < 0.01 // shadows only while the box is on the table: under parts floating mid-air they read as grey smudges
 
     // rib relief: full close up, faded from afar, where ribs are ~3 px apart and crawl as the strap slides
     const near = clamp((520 - camera.position.distanceTo(band.group.position)) / 300, 0.25, 1)

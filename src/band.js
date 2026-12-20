@@ -368,12 +368,15 @@ export async function buildBand(aniso = 8) {
   R.quadraticCurveTo(6.45, 5.2, 6.45, 7.15).quadraticCurveTo(6.45, 10, 3.6, 10).lineTo(0, 10).lineTo(0, 0)
   R.holes.push(new Path().moveTo(1.45, 5.6).lineTo(3.55, 5.6).quadraticCurveTo(4.95, 5.6, 4.95, 7.1).quadraticCurveTo(4.95, 8.6, 3.55, 8.6).lineTo(1.45, 8.6).lineTo(1.45, 5.6))
   const rGeo = new ShapeGeometry(R, 8)
-  rGeo.translate(-3.45, -5, 0); rGeo.scale(0.4, 0.4, 1)
+  rGeo.translate(-3.45, -5, 0); rGeo.scale(0.34, 0.34, 1)
+  // laid onto the bar's face, following the pod's curve so no part sinks in, centred on the flat part (the bar
+  // rounds off toward U1); upright with the narrow bar above
+  const rp = rGeo.attributes.position, rn = rGeo.attributes.normal
+  for (let i = 0; i < rp.count; i++) {
+    const f = at(20.2 - rp.getY(i)), z = rp.getX(i) // shape y runs toward the narrow bar (-u)
+    rp.setXYZ(i, f.x + f.ox * (TOP + 0.05), f.y + f.oy * (TOP + 0.05), z); rn.setXYZ(i, f.ox, f.oy, 0)
+  }
   const rMesh = new Mesh(rGeo, mEngrave)
-  const fr = at((IN1 + U1) / 2)
-  const out = new Vector3(fr.ox, fr.oy, 0), up = new Vector3(-fr.oy, fr.ox, 0) // up = toward the narrow bar
-  rMesh.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(new Vector3(0, 0, 1), up.clone().negate(), out))
-  rMesh.position.set(fr.x + fr.ox * (TOP + 0.03), fr.y + fr.oy * (TOP + 0.03), 0)
   pod.add(rMesh)
   // underside: sensor window, green light, two charging pins
   const fc = at(0)
