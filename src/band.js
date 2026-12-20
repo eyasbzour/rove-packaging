@@ -130,7 +130,7 @@ function centreline(c, d, f, w, P, O, flex = 0, phase = 0, e = 0) {
   // packed tighter than closed (c > 1) the strap is a coil, off the pod: round, not the loop's ellipse, and a
   // flat spiral, its curl easing off steadily along the whole strap so each turn sits outside the last.
   // It turns back into the loop's own shape as it opens
-  const coil = Math.min(1, Math.max(0, (c - COIL_FROM) / 0.3))
+  const coil = Math.min(1, Math.max(0, (c - COIL_FROM) / 0.3)) * (1 - w) // never once wrapped: the closed band (and the pod built on it) keeps its shape
   const kAt = (s) => {
     const rel = s - sp
     const k = Math.abs(rel) <= POD_HALF + 4 ? stepK((S_POD_I * DS + rel) / DS) : kFree(s) + give(s) // pod holds its curve
