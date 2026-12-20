@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0c0d0f">
 <title>ROVE · Own your health</title>
 <meta name="description" content="ROVE is a health band with no screen. It tracks heart, sleep, activity, mood, blood oxygen and breathing.">
+<link rel="icon" href="data:,">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
@@ -111,15 +112,18 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
 @media (max-width: 760px) {
   body { font-size: 16px; }
   .stage { --cx: 50%; }
-  .hero .in, .light .in, .detail .in { align-content: end; padding-bottom: max(40px, env(safe-area-inset-bottom)); }
+  .hero .in, .light .in, .detail .in { align-content: end; padding-bottom: max(28px, env(safe-area-inset-bottom)); }
   .hero .in { gap: 18px; }
-  .hero h1 { font-size: clamp(48px, 15vw, 72px); }
-  .hero .in::before, .light .in::before, .step::before { content: ''; position: absolute; z-index: -1; inset: -40px calc(-1 * var(--pad)) -100vh;
-    background: linear-gradient(oklch(14.5% 0.006 255 / 0), oklch(14.5% 0.006 255 / 0.9) 90px); }
-  .hero .in::before, .light .in::before { inset: auto calc(-1 * var(--pad)) 0; height: 62%; }
-  .step { top: auto; bottom: 84px; transform: translateY(16px); max-width: none; right: 0; }
+  .hero h1 { font-size: clamp(40px, 12vw, 60px); }
+  .hero .lede { font-size: 15px; }
+  .light h2, .detail h2 { font-size: clamp(36px, 11vw, 52px); }
+  /* the model owns the top of the screen; all copy sits on this panel below it */
+  .stage::after { content: ''; position: absolute; inset: auto 0 0 0; height: 46%; pointer-events: none;
+    background: linear-gradient(oklch(14.5% 0.006 255 / 0), var(--bg) 64px); transition: opacity .3s; }
+  .step { top: auto; bottom: max(64px, env(safe-area-inset-bottom)); transform: translateY(16px); max-width: none; right: 0; }
+  .meter { bottom: max(28px, env(safe-area-inset-bottom)); }
+  @media (max-height: 720px) { .hero .hint { display: none; } }
   .light { justify-items: start; }
-  .detail .in { padding-top: 96px; }
   .tracks { justify-items: stretch; padding-top: 70vh; }
   .tracks .col { position: relative; }
   .tracks .col::before { content: ''; position: absolute; z-index: -1; inset: -60px calc(-1 * var(--pad)) 0; background: linear-gradient(oklch(14.5% 0.006 255 / 0), var(--bg) 120px); }
@@ -130,6 +134,21 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
   .keys { display: grid; }
   .pill { padding: 0 16px; }
 }
+/* explore: on touch screens the model opens full screen to turn freely, so drags never fight the page scroll */
+.turn, .done { position: fixed; z-index: 45; display: none; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px; border-radius: 999px;
+  border: 1px solid var(--line); background: oklch(14.5% 0.006 255 / 0.72); color: var(--ink); font: 600 15px Archivo, system-ui, sans-serif; }
+.turn svg { width: 18px; height: 18px; }
+@media (pointer: coarse) {
+  .turn { display: inline-flex; right: var(--pad); top: calc(54svh - 64px); transition: opacity .25s; }
+}
+.exploring .stage { z-index: 40; }
+.exploring #gl { touch-action: none; }
+.exploring .stage::after, .exploring .turn, .exploring .spots { opacity: 0; pointer-events: none; }
+.exploring main, .exploring header { opacity: 0; pointer-events: none; transition: opacity .25s; }
+.exploring .done { display: inline-flex; right: var(--pad); top: max(18px, env(safe-area-inset-top)); }
+.explore-hint { position: fixed; z-index: 45; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); text-align: center; color: var(--mute); font-size: 14px; display: none; }
+.exploring .explore-hint { display: block; }
+main, header { transition: opacity .25s; }
 @media (prefers-reduced-motion: reduce) {
   .hint i { animation: none; }
   .step { transition: none; }
@@ -163,7 +182,7 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
       <div class="step" data-a="0.12" data-b="0.34"><b>02</b><h2>The pod comes out first.</h2><p>It has its own carton. Pull the tab to lift it out.</p></div>
       <div class="step" data-a="0.34" data-b="0.58"><b>03</b><h2>The strap is underneath.</h2><p>It's woven, ribbed on the outside, with soft loop fabric against your skin.</p></div>
       <div class="step" data-a="0.58" data-b="0.76"><b>04</b><h2>Thread it through.</h2><p>The strap slides through both end bars of the pod.</p></div>
-      <div class="step" data-a="0.76" data-b="1.04"><b>05</b><h2>Close the loop.</h2><p>Fold the end back through the buckle.</p></div>
+      <div class="step" data-a="0.76" data-b="1.04"><b>05</b><h2>Close the loop.</h2><p>Pull the end through the buckle and fold it back.</p></div>
       <div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     </div>
   </section>
@@ -204,6 +223,9 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
 
 </main>
 
+<button class="turn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg>Turn it</button>
+<button class="done" type="button">Done</button>
+<p class="explore-hint">Drag to turn it</p>
 <div class="spots" aria-hidden="true">
   <div class="spot" data-side="left" data-k="sensor" data-n="1"><span>Sensor, green light and two charging pins</span></div>
   <div class="spot" data-side="left" data-k="weave" data-n="2"><span>Woven strap with a grey bound edge</span></div>
@@ -228,12 +250,16 @@ const spots = document.querySelector('.spots')
 const spotEls = [...document.querySelectorAll('.spot')]
 
 let view = null
-try { view = await createScene(canvas, { lowPower: matchMedia('(max-width: 760px)').matches }) }
+try { view = await createScene(canvas, { lowPower: matchMedia('(max-width: 760px)').matches, reduce }) }
 catch (e) { document.documentElement.classList.add('nogl'); console.warn(e) }
 
 // story position S from scroll: anchor i starts at S = i
 let tops = []
-const measure = () => { tops = [...anchors.map((a) => a.getBoundingClientRect().top + scrollY), document.documentElement.scrollHeight - innerHeight] }
+const unbox = document.querySelector('.unbox')
+const measure = () => {
+  tops = [...anchors.map((a) => a.getBoundingClientRect().top + scrollY), document.documentElement.scrollHeight - innerHeight]
+  tops[2] = unbox.getBoundingClientRect().bottom + scrollY - innerHeight // the unboxing ends where its captions stop being pinned
+}
 function storyAt(y) {
   for (let i = 0; i < tops.length - 1; i++) if (y < tops[i + 1]) return i + Math.max(0, (y - tops[i]) / (tops[i + 1] - tops[i]))
   return tops.length - 1
@@ -244,7 +270,7 @@ function captions(S) {
   const u = S - 1
   steps.forEach((el, i) => {
     const a = +el.dataset.a, b = +el.dataset.b
-    const fin = Math.min(1, Math.max(0, (u - a) / 0.05)), fout = i === steps.length - 1 ? 1 : Math.min(1, Math.max(0, (b - u) / 0.05))
+    const fin = Math.min(1, Math.max(0, (u - a) / 0.05)), fout = Math.min(1, Math.max(0, ((i === steps.length - 1 ? 1.1 : b) - u) / (i === steps.length - 1 ? 0.1 : 0.05))) // the last fades as the next section arrives
     const o = Math.min(fin, fout)
     el.style.opacity = o
     el.style.transform = `translateY(calc(${innerWidth <= 760 ? '0px' : '-50%'} + ${(1 - fin) * 16 - (1 - fout) * 16}px))`
@@ -252,26 +278,40 @@ function captions(S) {
   })
 }
 
-// drag to turn the model anywhere on the page: mouse in both axes, touch sideways (vertical swipes scroll)
-const drag = { on: false, x: 0, y: 0 }
-addEventListener('pointerdown', (e) => {
-  if (e.button > 0 || e.target.closest('a, p, h1, h2, li, header')) return
-  drag.on = true; drag.x = e.clientX; drag.y = e.clientY
-  document.documentElement.classList.add('dragging')
-})
+// drag to turn the model. Mouse: anywhere, both axes. Touch: sideways in the story (vertical swipes scroll),
+// both axes in explore mode. While the pointer is down the model follows it 1:1; on release it carries on at the
+// speed it was thrown, then (outside explore) springs back to the story's framing.
+const drag = { on: false, x: 0, y: 0, t: 0 }
 const vel = { yaw: 0, pitch: 0 }
+let exploring = false
+const root = document.documentElement
+addEventListener('pointerdown', (e) => {
+  if (e.button > 0 || e.target.closest('a, button, p, h1, h2, li, header')) return
+  drag.on = true; drag.x = e.clientX; drag.y = e.clientY; drag.t = e.timeStamp; vel.yaw = vel.pitch = 0
+  root.classList.add('dragging')
+})
 const release = () => {
   if (drag.on && view) view.drag.yaw = ((view.drag.yaw % 360) + 540) % 360 - 180 // nearest way home, never unwinding whole turns
-  drag.on = false; document.documentElement.classList.remove('dragging')
+  drag.on = false; root.classList.remove('dragging')
 }
 addEventListener('pointerup', release)
 addEventListener('pointercancel', release)
 addEventListener('pointermove', (e) => {
   if (!drag.on || !view) return
-  view.drag.yaw += (e.clientX - drag.x) * 0.4
-  if (e.pointerType !== 'touch') view.drag.pitch = Math.max(-90, Math.min(60, view.drag.pitch + (e.clientY - drag.y) * 0.3))
-  drag.x = e.clientX; drag.y = e.clientY
+  const dx = (e.clientX - drag.x) * 0.4, both = e.pointerType !== 'touch' || exploring
+  const dy = both ? (e.clientY - drag.y) * 0.3 : 0, dt = Math.max(1, e.timeStamp - drag.t) / 1000
+  view.drag.yaw += dx
+  view.drag.pitch = Math.max(-90, Math.min(70, view.drag.pitch + dy))
+  vel.yaw = vel.yaw * 0.6 + (dx / dt) * 0.4; vel.pitch = vel.pitch * 0.6 + (dy / dt) * 0.4 // smoothed release speed, deg/s
+  drag.x = e.clientX; drag.y = e.clientY; drag.t = e.timeStamp
 })
+const setExplore = (on) => {
+  exploring = on; root.classList.toggle('exploring', on); view?.setExplore(on)
+  if (on) document.querySelector('.done').focus()
+}
+document.querySelector('.turn').addEventListener('click', () => setExplore(true))
+document.querySelector('.done').addEventListener('click', () => setExplore(false))
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && exploring) setExplore(false) })
 
 function place(S) {
   const show = S > 3.12 && S < 3.92
@@ -295,11 +335,12 @@ function frame(now) {
   const target = storyAt(scrollY)
   shown += (target - shown) * (1 - Math.exp(-dt * (reduce ? 30 : 9)))
   if (Math.abs(target - shown) < 1e-4) shown = target
-  if (view && !drag.on) { // let go: a damped spring brings the view back to the story's framing
+  if (view && !drag.on) { // let go: glide on in explore mode; otherwise a damped spring back to the story's framing
     for (const k of ['yaw', 'pitch']) {
       const x = view.drag[k], v = vel[k]
+      if (exploring) { vel[k] = v * Math.exp(-dt * 4); view.drag[k] = k === 'pitch' ? Math.max(-90, Math.min(70, x + vel[k] * dt)) : x + vel[k] * dt; continue }
       if (Math.abs(x) < 0.02 && Math.abs(v) < 0.02) { view.drag[k] = 0; vel[k] = 0; continue }
-      vel[k] = v + (-60 * x - 13 * v) * dt // stiffness 60, damping 13: settles in ~0.8 s with no wobble
+      vel[k] = v + (-60 * x - 13 * v) * dt // stiffness 60, damping 13: settles in ~0.8 s
       view.drag[k] = x + vel[k] * dt
     }
   }

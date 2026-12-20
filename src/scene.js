@@ -8,7 +8,7 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Vector3, Quaternion, Matrix4, Euler,
   BoxGeometry, Box3, PlaneGeometry, ShapeGeometry, Shape, Path, MeshStandardMaterial, ShadowMaterial,
   MeshBasicMaterial, DirectionalLight, HemisphereLight, PMREMGenerator, TextureLoader,
-  SRGBColorSpace, ACESFilmicToneMapping, PCFSoftShadowMap, BackSide, MathUtils,
+  SRGBColorSpace, ACESFilmicToneMapping, PCFSoftShadowMap, BackSide, DoubleSide, MathUtils,
 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { buildBand } from './band.js'
@@ -16,7 +16,6 @@ import { buildBand } from './band.js'
 const LID = { w: 120, h: 35, wall: 1.6 }
 const TRAY = { w: 116, h: 30 }
 const CUT = { x: 2.0, z: 4.9, w: 61, d: 33.6 } // the printed cut-out on inside.jpg, mm on the tray top
-const SLACK = 0.3 // loop oversize until the end is drawn through the buckle (band.setStrap)
 const CURL_COIL = 1.6, CURL_OPEN = 0.72 // relaxed curl, as it comes out of the box; it keeps this curl while it threads
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
@@ -28,7 +27,7 @@ const spring = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.exp(-6 * t) * Math.cos
 const v3 = (x, y, z) => new Vector3(x, y, z)
 const lerpV = (a, b, t) => a.clone().lerp(b, t)
 
-export async function createScene(canvas, { lowPower = false } = {}) {
+export async function createScene(canvas, { lowPower = false, reduce = false } = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
   renderer.toneMapping = ACESFilmicToneMapping
@@ -45,10 +44,10 @@ export async function createScene(canvas, { lowPower = false } = {}) {
 
   scene.add(new HemisphereLight(0xdfe4ea, 0x0c0d0f, 0.35))
   const key = new DirectionalLight(0xffffff, 3.1)
-  key.position.set(-50, 460, 100)
+  key.position.set(-50, 560, 100); key.target.position.set(0, 100, 0) // fixed: a moving light makes shadows swim
   key.castShadow = true
-  key.shadow.mapSize.set(1024, 1024)
-  Object.assign(key.shadow.camera, { left: -200, right: 200, top: 200, bottom: -200, near: 50, far: 1000 })
+  key.shadow.mapSize.set(2048, 2048)
+  Object.assign(key.shadow.camera, { left: -300, right: 300, top: 300, bottom: -300, near: 100, far: 1200 })
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.6
   scene.add(key, key.target)
   const rim = new DirectionalLight(0xd8e2ff, 1.3); rim.position.set(260, 160, -260); scene.add(rim)
@@ -64,11 +63,13 @@ export async function createScene(canvas, { lowPower = false } = {}) {
   const [frontTex, sideTex, insideTex, backTex] = await Promise.all(['assets/front.jpg', 'assets/side-lying.png', 'assets/inside.jpg', 'assets/back.png'].map(load))
   // the back art is 319 x 282: fit it to the square base without stretching (edges clamp to its black)
   backTex.repeat.set(1, 319 / 282); backTex.offset.set(0, -(319 / 282 - 1) / 2)
-  const art = (map) => new MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.14, roughness: 0.42 })
+  const art = (map) => new MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.14, roughness: 0.42, shadowSide: DoubleSide })
   const hidden = new MeshBasicMaterial({ visible: false })
   const board = new MeshStandardMaterial({ color: 0x131315, roughness: 0.6 })
   const felt = new MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.95, side: BackSide })
   const card = new MeshStandardMaterial({ color: 0x17171a, roughness: 0.7 })
+  // the box parts are open shells: cast from both sides, or only the walls facing away throw a shadow
+  for (const m of [board, felt, card]) m.shadowSide = DoubleSide
 
   // ---- box: tray and lid, grouped so the hero can turn them together
   const box = new Group(); scene.add(box)
@@ -99,17 +100,18 @@ export async function createScene(canvas, { lowPower = false } = {}) {
   const lip = new Shape().moveTo(-60, -60).lineTo(60, -60).lineTo(60, 60).lineTo(-60, 60).lineTo(-60, -60)
   lip.holes.push(roundedRect(new Path(), 0, 0, inW, inW, 0.01))
   const lidLip = new Mesh(new ShapeGeometry(lip), board); lidLip.rotation.x = Math.PI / 2
-  lidOuter.castShadow = true; lidOuter.receiveShadow = true
+  lidOuter.castShadow = true; lidOuter.receiveShadow = true; lidInner.castShadow = true
   lid.add(lidOuter, lidInner, lidLip)
 
   // ---- the band
   const band = await buildBand(aniso)
   scene.add(band.group)
   const clear = band.threadClear
+  const relief = band.strap.material.filter((m) => m.normalMap).map((m) => [m, m.normalScale.x])
   const Rflat = new Quaternion().setFromEuler(new Euler(0, 0, -Math.PI / 2)) // strap along +X, pod face up
   const HOLE = v3(CUT.x, 0, CUT.z)
   // where the pod sits when the strap has sprung open: worked out once from the strap's own shape
-  band.setStrap(CURL_OPEN, clear, 0, SLACK)
+  band.setStrap(CURL_OPEN, clear, 0, 0)
   const popAnchor = band.strapCenter(new Vector3())
   const POP_TOP = 130
   const popPos = (rise, anchor) => HOLE.clone().add(v3(0, rise, 0)).sub(anchor.clone().applyQuaternion(Rflat))
@@ -173,14 +175,21 @@ export async function createScene(canvas, { lowPower = false } = {}) {
   }
 
   // camera pose from (target, azimuth, elevation, distance); azimuth 0 = +X, 90 = +Z
+  // explore: the model alone, centred on the whole screen (phones open it from a button); eased in and out
+  let explore = 0, exploreTo = 0
+  const setExplore = (on) => { exploreTo = on ? 1 : 0 }
   function aim(tgt, az, el, dist, offsetX) {
-    const fit = narrow ? Math.max(1.35, 0.75 / camera.aspect) : Math.max(1, 1.2 / camera.aspect)
+    explore += (exploreTo - explore) * 0.12
+    if (Math.abs(exploreTo - explore) < 1e-3) explore = exploreTo
+    // phones: the model lives in the top ~55% of the screen; the copy has the bottom to itself
+    const story = narrow ? Math.max(1.6, 0.98 / camera.aspect) : Math.max(1, 1.2 / camera.aspect)
+    const fit = lerp(story, Math.max(1.1, 0.62 / camera.aspect), explore)
     const a = MathUtils.degToRad(az), e = MathUtils.degToRad(el), d = dist * fit
     camera.position.set(tgt.x + d * Math.cos(e) * Math.cos(a), tgt.y + d * Math.sin(e), tgt.z + d * Math.cos(e) * Math.sin(a))
     camera.lookAt(tgt)
     // shift the subject off-centre: sideways on wide screens, upward on phones
-    if (narrow) camera.setViewOffset(W, H, 0, H * 0.14, W, H)
-    else camera.setViewOffset(W, H, -W * offsetX, 0, W, H)
+    if (narrow) camera.setViewOffset(W, H, 0, H * 0.2 * (1 - explore), W, H)
+    else camera.setViewOffset(W, H, -W * offsetX * (1 - explore), 0, W, H)
     camera.updateProjectionMatrix()
   }
 
@@ -224,9 +233,8 @@ export async function createScene(canvas, { lowPower = false } = {}) {
     const sink = ease(seg(u, 0.5, 0.62))      // empty box leaves before anything comes near it
     const back1 = ease(seg(u, 0.5, 0.55)), back2 = ease(seg(u, 0.55, 0.58)), back3 = ease(seg(u, 0.58, 0.61))
     const thread = ease(seg(u, 0.61, 0.76))   // strap slides through the still pod
-    const curl = ease(seg(u, 0.76, 0.85))
-    const cinch = ease(seg(u, 0.85, 0.92))    // loop taken in: the end slides through the buckle
-    const fold = ease(seg(u, 0.92, 0.99))     // then folds back over the outside
+    const wrap = ease(seg(u, 0.76, 0.9))      // wraps closed from the pod out; the end runs on, curled, through the buckle
+    const fold = ease(seg(u, 0.9, 0.99))      // then the end rolls over and lies flush along the loop
     const light = clamp(S - 2), detail = clamp(S - 3), rest = clamp(S - 4)
 
     // hero: the closed box turns slowly
@@ -257,11 +265,13 @@ export async function createScene(canvas, { lowPower = false } = {}) {
     podFree.q.copy(tmpQ).multiply(Rflat).slerp(shown, ease(seg(podUp, 0.35, 1))).slerp(Rflat, back1)
 
     // strap: coiled below the carton, springs up and open, then threads and curls shut
-    const curlNow = pop <= 0 ? CURL_COIL : curl > 0 ? lerp(CURL_OPEN, 1, curl) : lerp(CURL_COIL, CURL_OPEN, out(pop))
+    const curlNow = pop <= 0 ? CURL_COIL : lerp(CURL_COIL, CURL_OPEN, out(pop))
     const threadNow = lerp(clear, 0, thread)
-    // packed with the end folded; it opens as the strap springs up, and folds back once the loop is closed
-    const foldNow = pop <= 0 ? 1 : curl > 0 || thread > 0 ? fold : 1 - out(pop)
-    band.setStrap(curlNow, threadNow, foldNow, SLACK * (1 - cinch))
+    // fabric: a soft travelling give while the strap is out and moving, gone once the band is closed
+    const flex = u > 0.3 && u < 0.99 ? (0.0025 + 0.006 * (Math.sin(Math.PI * pop) + Math.sin(Math.PI * thread) + Math.sin(Math.PI * wrap))) * (1 - seg(u, 0.9, 0.99)) : 0
+    // packed with the end folded; it opens as the strap springs up, and rolls back over once the loop is closed
+    const foldNow = pop <= 0 ? 1 : wrap > 0 || thread > 0 ? fold : 1 - out(pop)
+    band.setStrap(curlNow, threadNow, foldNow, wrap, reduce ? 0 : flex, time * 2.4)
     band.strap.visible = band.stitches.visible = band.buckle.visible = u > 0.3 || S >= 2
     if (u < 0.5) { // strap anchored by its centre over the hole, rising
       placeGroup(Rflat, band.strapCenter(tmpV), HOLE.clone().add(v3(0, lerp(16, POP_TOP, spring(pop)), 0)))
@@ -270,8 +280,8 @@ export async function createScene(canvas, { lowPower = false } = {}) {
       placeGroup(Rflat, popAnchor, STRAP_TOP)
       placePod(podFree.p, podFree.q, 0)
     } else { // anchored by the pod, which stays put while the strap slides through; then the closed band rises
-      const q = Rflat.clone().slerp(new Quaternion(), curl)
-      placeGroup(q, band.podCenter, lerpV(podAtPopEnd, podShow, curl))
+      const q = Rflat.clone().slerp(new Quaternion(), wrap)
+      placeGroup(q, band.podCenter, lerpV(podAtPopEnd, podShow, wrap))
       placePod(band.podCenter, q, 1)
     }
 
@@ -290,10 +300,13 @@ export async function createScene(canvas, { lowPower = false } = {}) {
     glow.intensity = 3 * Math.sin(Math.PI * light)
     box.visible = S < 1.9
 
+    // rib relief: full close up, faded from afar, where ribs are ~3 px apart and crawl as the strap slides
+    const near = clamp((520 - camera.position.distanceTo(band.group.position)) / 300, 0.25, 1)
+    for (const [m, n] of relief) m.normalScale.setScalar(n * near)
+
     const [tg, az, el, dist, off] = camAt(S)
     target.copy(tg)
-    aim(target, az + drag.yaw, clamp(el + drag.pitch, -70, 80), dist, off)
-    key.target.position.copy(target); key.position.copy(target).add(v3(-50, 460, 100))
+    aim(target, az + drag.yaw, clamp(el + drag.pitch, -80, 85), dist, off)
     renderer.render(scene, camera)
   }
 
@@ -309,7 +322,7 @@ export async function createScene(canvas, { lowPower = false } = {}) {
     }
   }
 
-  return { resize, render, marks, drag }
+  return { resize, render, marks, drag, setExplore }
 }
 
 function roundedRect(path, cx, cy, w, h, r) {

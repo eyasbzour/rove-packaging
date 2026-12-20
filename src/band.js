@@ -15,11 +15,10 @@ import {
 const A = 24, B = 30            // loop centreline: ellipse half-axes (perimeter about 170 mm)
 const T = 1.6, W = 22, BIND = 1.2 // strap thickness, width, binding band on each edge
 const T_BUCKLE = -0.15            // where the buckle sits on the ellipse (radians, right side)
-const OVER = 3, FOLD_R = 1.15, TAIL = 40 // past the buckle, fold radius, folded tail length
+const OVER = 3, FOLD_R = 0.85, TAIL = 40 // past the buckle, fold radius (diameter = strap thickness + 0.1: the end lies flush), folded tail length
 const DS = 0.5                    // ribbon sampling step
 const POD_HALF = 21               // pod rail/body half-length along the strap
 const PITCH = 1.1                 // cord pitch
-let FOLD_AT = 0                   // sample index where the end folds back (set by closedReference)
 let LOOP_AT = 0                   // sample index where the loop reaches the buckle again
 
 // ---------------------------------------------------------------- closed reference curve
@@ -34,7 +33,6 @@ function closedReference() {
   const out = [...resample]
   LOOP_AT = resample.length
   for (let s = DS; s <= OVER; s += DS) { p = p.clone().add(dir(th).multiplyScalar(DS)); out.push(p) }
-  FOLD_AT = out.length
   const turn = Math.round((Math.PI * FOLD_R) / DS)
   for (let i = 0; i < turn; i++) { th -= Math.PI / turn; p = p.clone().add(dir(th).multiplyScalar(DS)); out.push(p) }
   const tail = Math.round(TAIL / DS)
@@ -82,20 +80,36 @@ const S_POD_I = nearestIndex(new Vector2(-A, 0))
 function nearestIndex(v) { let best = 0, bd = Infinity; for (let i = 0; i < N; i++) { const d = REF[i].distanceToSquared(v); if (d < bd) { bd = d; best = i } } return best }
 const POD_P = REF[S_POD_I].clone()
 const POD_TH = Math.atan2(REF[S_POD_I + 1].y - REF[S_POD_I - 1].y, REF[S_POD_I + 1].x - REF[S_POD_I - 1].x)
+const K_END = (K[LOOP_AT - 6] + K[LOOP_AT - 5] + K[LOOP_AT - 4]) / 3 // loop curvature just before the buckle
 
 // Centreline for given curl c (0 flat .. 1 closed) and thread d (mm the strap is slid back
 // through the pod; 0 = home). Writes positions and outward normals per sample.
-function centreline(c, d, f, slack, P, O) {
+function centreline(c, d, f, w, P, O, flex = 0, phase = 0) {
   const sp = S_POD_I * DS + d // strap length at the pod centre
+  // fabric: a soft wave travelling along the strap (flex = curvature amplitude), fading in away from the pod
+  const give = (s) => {
+    if (!flex) return 0
+    const away = Math.min(1, Math.max(0, (Math.abs(s - sp) - POD_HALF - 4) / 20))
+    return flex * away * Math.sin(s * 0.055 - phase)
+  }
   const kAt = (s) => {
     const rel = s - sp
-    if (Math.abs(rel) <= POD_HALF + 4) return sample(K, (S_POD_I * DS + rel) / DS) // pod holds its curve
-    // slack scales the loop up, so the free end stops short of the buckle; taking it in draws the end through
-    const lam = 1 + slack, loopEnd = LOOP_AT * DS * lam
-    if (s <= loopEnd) return (c * sample(K, s / lam / DS)) / lam
-    const s2 = s - loopEnd + LOOP_AT * DS
-    // the end past the buckle is straight until it is folded back (f), whatever the loop is doing
-    return (s2 / DS >= FOLD_AT ? f : c) * sample(K, s2 / DS)
+    if (Math.abs(rel) <= POD_HALF + 4) return stepK((S_POD_I * DS + rel) / DS) // pod holds its curve
+    return kFree(s) + give(s)
+  }
+  const kFree = (s) => {
+    // wrap (w) closes the loop the way it goes round a wrist: a front runs from the pod out to both ends; material
+    // behind the front takes its closed curve, the rest keeps the open curl c, so the free end travels the loop's
+    // own path and on through the buckle
+    if (s <= LOOP_AT * DS) {
+      const x = s < sp ? s - sp + w * (sp + 8) : sp + w * (LOOP_AT * DS - sp + 8) - s
+      const closed = Math.min(1, Math.max(0, x / 8 + 0.5))
+      return (c + (1 - c) * closed * closed * (3 - 2 * closed)) * stepK(s / DS)
+    }
+    // past the buckle the end keeps curling, a little wider than the loop so it spirals clear of the strap
+    // under it; folding (f) then rolls it over to lie along the outside of the loop
+    const curled = (c + (1 - c) * w) * 0.8 * K_END, k = f * f * (3 - 2 * f)
+    return curled + (stepK(s / DS) - curled) * k
   }
   // mean curvature over a step: the boundaries above (pod edges, loop end, fold) move by fractions of a step
   // while threading and cinching; point samples would make the strap and its end twitch in 0.5 mm jumps
@@ -114,10 +128,11 @@ function centreline(c, d, f, slack, P, O) {
   th = POD_TH - k0 * b0; p = POD_P.clone().sub(dir(POD_TH - (k0 * b0) / 2).multiplyScalar(b0))
   for (let i = i0 - 1; i >= 0; i--) {
     if (i < N) fill(i, p, th)
-    th -= kSeg((i - 1) * DS) * DS; p.sub(dir(th).multiplyScalar(DS))
+    p.sub(dir(th).multiplyScalar(DS)); th -= kSeg((i - 1) * DS) * DS // exact inverse of the forward step
   }
 }
-function sample(arr, x) { const i = Math.max(0, Math.min(arr.length - 2, Math.floor(x))); const f = Math.min(1, Math.max(0, x - i)); return arr[i] * (1 - f) + arr[i + 1] * f }
+// curvature is constant over each 0.5 mm step (that is how the shape was built); kSeg averages across steps
+function stepK(x) { return K[Math.max(0, Math.min(K.length - 1, Math.floor(x)))] }
 
 // ---------------------------------------------------------------- textures
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
@@ -256,7 +271,7 @@ export async function buildBand(aniso = 8) {
 
   // ---- strap: outer face woven, inner face loop fabric, grey binding round both edges
   const P = new Float32Array(N * 2), O = new Float32Array(N * 2)
-  centreline(1, 0, 1, 0, P, O)
+  centreline(1, 0, 1, 1, P, O)
   const half = W / 2, t = T / 2
   const zs = [-half, -half + BIND, half - BIND, half]
   // outer face: binding | woven | binding; edge round; inner face: binding | loop | binding
@@ -286,7 +301,7 @@ export async function buildBand(aniso = 8) {
   // pod's arc with sections that change along it, so the plan-view corners are round.
   const pod = new Group()
   const PP = new Float32Array(N * 2), PO = new Float32Array(N * 2)
-  centreline(1, 0, 1, 0, PP, PO)
+  centreline(1, 0, 1, 1, PP, PO)
   const at = (u) => { // frame at u mm from the pod centre (+u toward the wide, lower bar)
     const x = S_POD_I + u / DS, i = Math.floor(x), f = x - i
     const g = (a, k) => a[i * 2 + k] * (1 - f) + a[(i + 1) * 2 + k] * f
@@ -369,13 +384,15 @@ export async function buildBand(aniso = 8) {
   }
   placeBuckle()
 
-  let lastC = 1, lastD = 0, lastF = 1, lastS = 0
-  // curl 0 flat .. 1 closed; thread mm slid out of the pod; fold 0 end straight .. 1 folded back;
-  // slack: extra loop size (0.3 = 30% bigger) that keeps the end short of the buckle until it is taken in
-  function setStrap(curl, thread, fold = 1, slack = 0) {
-    if (Math.abs(curl - lastC) < 1e-4 && Math.abs(thread - lastD) < 1e-3 && Math.abs(fold - lastF) < 1e-4 && Math.abs(slack - lastS) < 1e-4) return
-    lastC = curl; lastD = thread; lastF = fold; lastS = slack
-    centreline(curl, thread, fold, slack, P, O)
+  let lastC = 1, lastD = 0, lastF = 1, lastW = 1, lastX = 0, lastP = 0
+  // curl: the strap's own curl, 0 flat .. 1 closed; thread: mm slid out of the pod;
+  // fold: 0 end straight .. 1 folded back; wrap: 0 open .. 1 wrapped closed from the pod outward
+  // flex, phase: the fabric's travelling give (see centreline); 0 for a strap at rest
+  function setStrap(curl, thread, fold = 1, wrap = 1, flex = 0, phase = 0) {
+    if (Math.abs(curl - lastC) < 1e-4 && Math.abs(thread - lastD) < 1e-3 && Math.abs(fold - lastF) < 1e-4 && Math.abs(wrap - lastW) < 1e-4 &&
+      Math.abs(flex - lastX) < 1e-6 && (flex === 0 || Math.abs(phase - lastP) < 1e-3)) return
+    lastC = curl; lastD = thread; lastF = fold; lastW = wrap; lastX = flex; lastP = phase
+    centreline(curl, thread, fold, wrap, P, O, flex, phase)
     restroke(strapGeo); restroke(stitchGeo); placeBuckle()
   }
 
