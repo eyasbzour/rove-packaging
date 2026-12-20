@@ -38,13 +38,15 @@ header { position: fixed; z-index: 20; inset: 0 0 auto 0; display: flex; justify
 .pill:hover, .pill:focus-visible { border-color: var(--led); outline: none; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--led); box-shadow: 0 0 12px var(--led); }
 
-main { position: relative; z-index: 1; }
+main { position: relative; z-index: 1; cursor: grab; touch-action: pan-y pinch-zoom; }
+main :is(a, p, h1, h2, li) { cursor: auto; }
+.dragging, .dragging * { cursor: grabbing !important; user-select: none; }
 section { position: relative; padding: 0 var(--pad); }
 h1, h2 { font-weight: 640; font-stretch: 118%; letter-spacing: -0.02em; line-height: 0.98; }
 .lede { color: var(--mute); max-width: 36ch; }
 
 /* hero */
-.hero { height: 135vh; height: 135svh; }
+.hero { height: 100vh; height: 100svh; }
 .hero .in { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-content: center; gap: 28px; max-width: 640px; }
 .hero h1 { font-size: clamp(56px, 9.5vw, 156px); font-stretch: 125%; }
 .hero h1 span { display: block; }
@@ -78,7 +80,7 @@ h1, h2 { font-weight: 640; font-stretch: 118%; letter-spacing: -0.02em; line-hei
 .light p { margin-top: 24px; }
 
 /* detail: drag to turn, labels follow the model */
-.detail { height: 240vh; touch-action: pan-y; cursor: grab; }
+.detail { height: 240vh; }
 .detail .in { position: sticky; top: 0; height: 100vh; height: 100svh; padding-top: 120px; pointer-events: none; }
 .detail h2 { font-size: clamp(40px, 5vw, 80px); }
 .detail .hint { margin-top: 18px; }
@@ -102,10 +104,6 @@ h1, h2 { font-weight: 640; font-stretch: 118%; letter-spacing: -0.02em; line-hei
 .tracks li:last-child { border-bottom: 1px solid var(--line); }
 .tracks .box { margin-top: 36px; color: var(--mute); max-width: 44ch; }
 
-/* contact */
-.contact { min-height: 100vh; min-height: 100svh; display: grid; align-content: center; justify-items: end; text-align: right; gap: 30px; padding-bottom: 12vh; }
-.contact h2 { font-size: clamp(44px, 7vw, 120px); max-width: 11ch; }
-.contact .num { font-size: clamp(20px, 2vw, 28px); font-stretch: 110%; font-variant-numeric: tabular-nums; text-decoration: none; }
 footer { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap;
   padding: 28px var(--pad) max(28px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--mute); font-size: 14px; background: var(--bg); }
 
@@ -126,7 +124,6 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
   .tracks .col { position: relative; }
   .tracks .col::before { content: ''; position: absolute; z-index: -1; inset: -60px calc(-1 * var(--pad)) 0; background: linear-gradient(oklch(14.5% 0.006 255 / 0), var(--bg) 120px); }
   .tracks li { grid-template-columns: 44px 1fr; }
-  .contact { justify-items: start; text-align: left; background: linear-gradient(oklch(14.5% 0.006 255 / 0), var(--bg) 30%); }
   .pill .label { display: none; }
   .spot span { display: none; }
   .spot::before { content: attr(data-n); width: 22px; height: 22px; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: oklch(14.5% 0.006 255 / 0.8); }
@@ -162,11 +159,11 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
 
   <section class="unbox" data-s="1" aria-label="Unboxing">
     <div class="in">
-      <div class="step" data-a="0" data-b="0.2"><b>01</b><h2>Lift the lid.</h2><p>The band is packed in two layers.</p></div>
-      <div class="step" data-a="0.2" data-b="0.4"><b>02</b><h2>The pod comes out first.</h2><p>It has its own carton. Pull the tab to lift it out.</p></div>
-      <div class="step" data-a="0.4" data-b="0.58"><b>03</b><h2>The strap is underneath.</h2><p>It's woven, ribbed on the outside, with soft loop fabric against your skin.</p></div>
-      <div class="step" data-a="0.58" data-b="0.8"><b>04</b><h2>Thread it through.</h2><p>The strap slides through both end bars of the pod.</p></div>
-      <div class="step" data-a="0.8" data-b="1.04"><b>05</b><h2>Close the loop.</h2><p>Fold the end back through the buckle.</p></div>
+      <div class="step" data-a="0" data-b="0.12"><b>01</b><h2>Lift the lid.</h2><p>The band is packed in two layers.</p></div>
+      <div class="step" data-a="0.12" data-b="0.34"><b>02</b><h2>The pod comes out first.</h2><p>It has its own carton. Pull the tab to lift it out.</p></div>
+      <div class="step" data-a="0.34" data-b="0.58"><b>03</b><h2>The strap is underneath.</h2><p>It's woven, ribbed on the outside, with soft loop fabric against your skin.</p></div>
+      <div class="step" data-a="0.58" data-b="0.76"><b>04</b><h2>Thread it through.</h2><p>The strap slides through both end bars of the pod.</p></div>
+      <div class="step" data-a="0.76" data-b="1.04"><b>05</b><h2>Close the loop.</h2><p>Fold the end back through the buckle.</p></div>
       <div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     </div>
   </section>
@@ -182,10 +179,9 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
     <div class="in">
       <h2>Up close.</h2>
       <ol class="keys">
-        <li><span>1</span>The R, etched into the wide bar</li>
-        <li><span>2</span>Sensor, green light and two charging pins</li>
-        <li><span>3</span>Woven strap with a grey bound edge</li>
-        <li><span>4</span>Buckle, end folded back</li>
+        <li><span>1</span>Sensor, green light and two charging pins</li>
+        <li><span>2</span>Woven strap with a grey bound edge</li>
+        <li><span>3</span>Buckle, end folded back</li>
       </ol>
       <p class="hint"><i></i>Drag to turn it</p>
     </div>
@@ -206,18 +202,12 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
     </div>
   </section>
 
-  <section class="contact" data-s="5">
-    <h2>Questions? Message us on WhatsApp.</h2>
-    <a class="num" href="https://wa.me/12139511902" target="_blank" rel="noopener">+1 213 951 1902</a>
-    <a class="cta" href="https://wa.me/12139511902" target="_blank" rel="noopener"><i class="dot"></i>Open WhatsApp</a>
-  </section>
 </main>
 
 <div class="spots" aria-hidden="true">
-  <div class="spot" data-k="engraving" data-n="1"><span>The R, etched into the wide bar</span></div>
-  <div class="spot" data-side="left" data-k="sensor" data-n="2"><span>Sensor, green light and two charging pins</span></div>
-  <div class="spot" data-side="left" data-k="weave" data-n="3"><span>Woven strap with a grey bound edge</span></div>
-  <div class="spot" data-k="buckle" data-n="4"><span>Buckle, end folded back</span></div>
+  <div class="spot" data-side="left" data-k="sensor" data-n="1"><span>Sensor, green light and two charging pins</span></div>
+  <div class="spot" data-side="left" data-k="weave" data-n="2"><span>Woven strap with a grey bound edge</span></div>
+  <div class="spot" data-k="buckle" data-n="3"><span>Buckle, end folded back</span></div>
 </div>
 
 <footer>
@@ -243,7 +233,7 @@ catch (e) { document.documentElement.classList.add('nogl'); console.warn(e) }
 
 // story position S from scroll: anchor i starts at S = i
 let tops = []
-const measure = () => { tops = anchors.map((a) => a.getBoundingClientRect().top + scrollY) }
+const measure = () => { tops = [...anchors.map((a) => a.getBoundingClientRect().top + scrollY), document.documentElement.scrollHeight - innerHeight] }
 function storyAt(y) {
   for (let i = 0; i < tops.length - 1; i++) if (y < tops[i + 1]) return i + Math.max(0, (y - tops[i]) / (tops[i + 1] - tops[i]))
   return tops.length - 1
@@ -262,15 +252,24 @@ function captions(S) {
   })
 }
 
-// drag to turn (detail section only); vertical swipes still scroll
+// drag to turn the model anywhere on the page: mouse in both axes, touch sideways (vertical swipes scroll)
 const drag = { on: false, x: 0, y: 0 }
-addEventListener('pointerdown', (e) => { if (shown > 3.05 && shown < 3.95 && !e.target.closest('a')) { drag.on = true; drag.x = e.clientX; drag.y = e.clientY } })
-addEventListener('pointerup', () => { drag.on = false })
-addEventListener('pointercancel', () => { drag.on = false })
+addEventListener('pointerdown', (e) => {
+  if (e.button > 0 || e.target.closest('a, p, h1, h2, li, header')) return
+  drag.on = true; drag.x = e.clientX; drag.y = e.clientY
+  document.documentElement.classList.add('dragging')
+})
+const vel = { yaw: 0, pitch: 0 }
+const release = () => {
+  if (drag.on && view) view.drag.yaw = ((view.drag.yaw % 360) + 540) % 360 - 180 // nearest way home, never unwinding whole turns
+  drag.on = false; document.documentElement.classList.remove('dragging')
+}
+addEventListener('pointerup', release)
+addEventListener('pointercancel', release)
 addEventListener('pointermove', (e) => {
   if (!drag.on || !view) return
-  view.drag.yaw += (e.clientX - drag.x) * 0.5
-  view.drag.pitch = Math.max(-35, Math.min(35, view.drag.pitch + (e.clientY - drag.y) * (e.pointerType === 'touch' ? 0 : 0.3)))
+  view.drag.yaw += (e.clientX - drag.x) * 0.4
+  if (e.pointerType !== 'touch') view.drag.pitch = Math.max(-90, Math.min(60, view.drag.pitch + (e.clientY - drag.y) * 0.3))
   drag.x = e.clientX; drag.y = e.clientY
 })
 
@@ -278,9 +277,10 @@ function place(S) {
   const show = S > 3.12 && S < 3.92
   spots.classList.toggle('on', show)
   if (!show || !view) return
+  spotW ??= new Map(spotEls.map((el) => [el, el.offsetWidth]))
   const m = view.marks()
   for (const el of spotEls) { // keep each label on screen: flip it to the other side of its dot if it would run off
-    const p = m[el.dataset.k], w = el.offsetWidth, x = Math.min(Math.max(p.x, 12), innerWidth - 12)
+    const p = m[el.dataset.k], w = spotW.get(el), x = Math.min(Math.max(p.x, 12), innerWidth - 12)
     const pref = el.dataset.side === 'left', fits = pref ? x - w > 12 : x + w < innerWidth - 12
     const left = fits ? pref : x > innerWidth / 2
     el.classList.toggle('left', left)
@@ -288,18 +288,31 @@ function place(S) {
   }
 }
 
-let shown = 0, last = performance.now()
+let shown = 0, drawn = -1, lastCx = '', last = performance.now()
+let spotW = null // label widths, read once so the frame loop never forces layout
 function frame(now) {
-  const dt = Math.min(0.25, (now - last) / 1000); last = now
+  const dt = Math.min(0.05, (now - last) / 1000); last = now
   const target = storyAt(scrollY)
   shown += (target - shown) * (1 - Math.exp(-dt * (reduce ? 30 : 9)))
   if (Math.abs(target - shown) < 1e-4) shown = target
-  captions(shown)
-  stage.style.setProperty('--cx', shown < 2 ? '66%' : shown < 3 ? '34%' : shown < 4 ? '50%' : '30%')
+  if (view && !drag.on) { // let go: a damped spring brings the view back to the story's framing
+    for (const k of ['yaw', 'pitch']) {
+      const x = view.drag[k], v = vel[k]
+      if (Math.abs(x) < 0.02 && Math.abs(v) < 0.02) { view.drag[k] = 0; vel[k] = 0; continue }
+      vel[k] = v + (-60 * x - 13 * v) * dt // stiffness 60, damping 13: settles in ~0.8 s with no wobble
+      view.drag[k] = x + vel[k] * dt
+    }
+  }
+  if (shown !== drawn) { // the page itself only changes when the story moves
+    drawn = shown
+    captions(shown)
+    const cx = shown < 2 ? '66%' : shown < 3 ? '34%' : shown < 4 ? '50%' : '30%'
+    if (cx !== lastCx) { lastCx = cx; stage.style.setProperty('--cx', cx) }
+  }
   if (view) { view.render(shown, reduce ? 0 : now / 1000); place(shown) }
   requestAnimationFrame(frame)
 }
-const size = () => { view?.resize(innerWidth, innerHeight); measure() }
+const size = () => { view?.resize(innerWidth, innerHeight); measure(); spotW = null; drawn = -1 }
 addEventListener('resize', size)
 new ResizeObserver(measure).observe(document.body)
 size()
