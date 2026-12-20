@@ -52,8 +52,8 @@ function explode(stage, { S = 2.2, lidZ = 150, bandZ = 88, trayH = 30, x = 0, y 
   tray.south.style.boxShadow = 'inset 0 1px 0 #ffffff26'
   blurPlane(trayH + 0.3, 90, 70, 0.6, 12) // the band's shadow on the tray
 
-  // the lid, lifted and a little turned
-  const lid = group(ground, `translate3d(${60 * S}px, ${60 * S}px, ${lidZ * S}px) rotateZ(-6deg) rotateX(4deg) rotateY(-3deg) translate3d(${-60 * S}px, ${-60 * S}px, 0)`)
+  // the lid, lifted straight up: square over the tray, so the guides meet its corners
+  const lid = group(ground, `translate3d(0, 0, ${lidZ * S}px)`)
   const lidEls = block(lid, [0, 0, 0], [120, 120, 35], {
     top: { img: 'assets/x-front.jpg' },
     south: { img: 'assets/x-side.png' },

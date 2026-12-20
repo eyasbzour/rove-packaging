@@ -37,14 +37,15 @@ explode(document.getElementById('xstage'), { S: 2.4, x: -30, y: 196, lidZ: 222, 
   const L = r(lid.east), B = r(band), T = r(tray.east)
   const X = 1640
   const items = [
-    [L.left + L.width * 0.5, L.top + L.height * 0.5, 250, 'LID'],
-    [B.right - B.width * 0.16, B.top + B.height * 0.52, 540, 'BAND'],
-    [T.left + T.width * 0.5, T.top + T.height * 0.5, 840, 'TRAY'],
+    // each label level with its point, so the leaders run straight; the lid's point is right of its side wordmark
+    [L.left + L.width * 0.86, L.top + L.height * 0.62, 'LID'],
+    [B.right - B.width * 0.16, B.top + B.height * 0.52, 'BAND'],
+    [T.left + T.width * 0.62, T.top + T.height * 0.5, 'TRAY'],
   ]
-  document.getElementById('leaders').innerHTML = items.map(([ax, ay, y, t]) => `
-    <path d="M${ax} ${ay}L${X - 70} ${y}H${X - 12}" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1" fill="none"/>
+  document.getElementById('leaders').innerHTML = items.map(([ax, ay, t]) => `
+    <path d="M${ax} ${ay}H${X - 12}" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1" fill="none"/>
     <circle cx="${ax}" cy="${ay}" r="3.5" fill="#E9E9EA"/>
-    <text x="${X}" y="${y + 6}" font-size="17" font-weight="500" fill="#E9E9EA">${t}</text>`).join('')
+    <text x="${X}" y="${ay + 6}" font-size="17" font-weight="500" fill="#E9E9EA">${t}</text>`).join('')
   document.body.dataset.ready = '1'
 })
 </script>
