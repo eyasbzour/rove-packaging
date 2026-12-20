@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ROVE unboxing</title>
+<style>
+@font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: #0B0B0C; }
+body { color: #E9E9EA; font: 16px/1.5 Archivo, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+
+header { position: fixed; z-index: 10; inset: 0 0 auto 0; display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+  padding: max(16px, env(safe-area-inset-top)) clamp(16px, 3vw, 40px) 16px; pointer-events: none; }
+header b { font-size: 15px; font-weight: 600; font-stretch: 125%; letter-spacing: 0.14em; }
+header a { pointer-events: auto; color: #A3A3A6; font-size: 14px; text-decoration: none; }
+header a:hover, header a:focus-visible { color: #fff; }
+
+/* the page is tall; the scene stays pinned while it scrolls past */
+.track { height: 620vh; position: relative; }
+.pin { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden;
+  background: radial-gradient(60% 70% at var(--cx, 62%) 48%, #262628 0%, #111112 55%, #0A0A0B 100%); }
+.pin::after { content: ''; position: absolute; inset: auto 0 0 0; height: 30%; background: linear-gradient(#0000, #0000006b); pointer-events: none; }
+
+.x-camera { position: absolute; left: var(--cx, 62%); top: var(--cy, 50%); perspective: 5200px; perspective-origin: 0 -180px; }
+.x-ground, .x-ground * { transform-style: preserve-3d; }
+.x-ground { position: absolute; }
+.x-g { position: absolute; left: 0; top: 0; }
+.x-f { position: absolute; left: 0; top: 0; transform-origin: 0 0; backface-visibility: hidden; }
+.x-flat { transform-style: flat !important; }
+.x-guide { backface-visibility: visible; background: repeating-linear-gradient(#ffffff4d 0 6px, #0000 6px 12px); }
+.x-sheen { position: absolute; inset: 0; background: linear-gradient(125deg, #ffffff1a 0%, #ffffff00 40%, #00000000 70%, #00000047 100%); }
+img.x-band { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; will-change: transform, opacity;
+  -webkit-mask-image: radial-gradient(closest-side, #000 72%, #0000 100%); mask-image: radial-gradient(closest-side, #000 72%, #0000 100%);
+  filter: drop-shadow(0 26px 34px #000d); }
+
+/* copy for each step, on the left (wide) or along the bottom (narrow) */
+.copy { position: absolute; z-index: 4; left: clamp(20px, 7vw, 130px); top: 50%; width: min(420px, 34vw); }
+.step { position: absolute; left: 0; top: 0; transform: translateY(-50%); opacity: 0; will-change: opacity, transform; }
+.step h2 { font-size: clamp(28px, 3.2vw, 44px); line-height: 1.1; font-weight: 600; font-stretch: 112%; letter-spacing: -0.01em; }
+.step p { margin-top: 14px; color: #A3A3A6; font-size: 17px; max-width: 34ch; }
+.step ul { list-style: none; margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; font-size: 15px; color: #C9C9CC; }
+.step li { border-top: 1px solid #ffffff1f; padding-top: 8px; }
+.step img { display: block; width: 100%; max-width: 420px;
+  -webkit-mask-image: linear-gradient(90deg, #0000, #000 18%, #000 82%, #0000), linear-gradient(#0000, #000 22%, #000 78%, #0000); -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, #0000, #000 18%, #000 82%, #0000), linear-gradient(#0000, #000 22%, #000 78%, #0000); mask-composite: intersect; }
+.hint { margin-top: 18px; font-size: 14px; color: #8A8A8E; display: flex; align-items: center; gap: 10px; }
+.hint i { display: block; width: 1px; height: 28px; background: linear-gradient(#ffffff00, #ffffffaa); animation: drip 1.8s ease-in-out infinite; transform-origin: top; }
+@keyframes drip { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); } 100% { transform: scaleY(1); opacity: 0; } }
+
+#labels { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: visible; }
+#labels text { font-family: Archivo, sans-serif; font-size: 13px; font-weight: 600; letter-spacing: 0.22em; fill: #E9E9EA; }
+
+.rail { position: absolute; z-index: 4; right: clamp(16px, 3vw, 40px); top: 50%; transform: translateY(-50%); display: grid; gap: 10px; }
+.rail span { display: block; width: 2px; height: 22px; border-radius: 1px; background: #ffffff26; overflow: hidden; }
+.rail span::after { content: ''; display: block; height: 100%; background: #E9E9EA; transform: scaleY(var(--f, 0)); transform-origin: top; }
+
+.end { position: relative; padding: 18vh clamp(20px, 7vw, 130px) 22vh; display: grid; gap: 22px; justify-items: start; }
+.end h2 { font-size: clamp(26px, 3vw, 40px); font-weight: 600; font-stretch: 112%; line-height: 1.15; max-width: 22ch; }
+.end nav { display: flex; gap: 12px; flex-wrap: wrap; }
+.end a { color: #E9E9EA; text-decoration: none; font-size: 15px; padding: 10px 16px; border: 1px solid #ffffff33; border-radius: 8px; transition: border-color 160ms ease-out, background-color 160ms ease-out; }
+.end a:hover, .end a:focus-visible { border-color: #ffffff80; background: #ffffff0d; }
+
+@media (max-width: 760px) {
+  .copy { left: 20px; right: 20px; top: auto; bottom: max(28px, env(safe-area-inset-bottom)); width: auto; }
+  .step { top: auto; bottom: 0; transform: none; }
+  .step p { font-size: 15px; }
+  .step img { max-width: 260px; }
+  .step ul { font-size: 13px; gap: 6px 16px; }
+  .rail { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .hint i { animation: none; transform: none; } }
+</style>
+</head>
+<body>
+<header><b>ROVE</b><a href="./">All views</a></header>
+
+<div class="track" id="track">
+  <div class="pin" id="pin">
+    <div class="copy" aria-live="polite">
+      <div class="step" data-in="0" data-out="0.13">
+        <img src="assets/wordmark.png" alt="ROVE, Own your health">
+        <p class="hint"><i></i>Scroll to open the box</p>
+      </div>
+      <div class="step" data-in="0.17" data-out="0.36">
+        <h2>The lid</h2>
+        <p>The band on the front, and the six things it tracks.</p>
+        <ul><li>Heart health</li><li>Sleep insights</li><li>Activity tracking</li><li>Mood tracking</li><li>Blood oxygen</li><li>Respiratory rate</li></ul>
+      </div>
+      <div class="step" data-in="0.42" data-out="0.58">
+        <h2>The tray</h2>
+        <p>Inside, the pod sits in its own cut-out under the ROVE mark.</p>
+      </div>
+      <div class="step" data-in="0.64" data-out="0.82">
+        <h2>The band</h2>
+        <p>Lifts out of the tray, ready to wear.</p>
+      </div>
+      <div class="step" data-in="0.88" data-out="9">
+        <h2>Lid, band, tray</h2>
+        <p>Everything in the box.</p>
+      </div>
+    </div>
+    <svg id="labels"></svg>
+    <div class="rail" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+  </div>
+</div>
+
+<section class="end">
+  <h2>See the box flat, panel by panel.</h2>
+  <nav><a href="presentation.html">Presentation sheet</a><a href="unboxing.html">Exploded poster</a></nav>
+</section>
+
+<script>
+{
+  const pin = document.getElementById('pin')
+  const track = document.getElementById('track')
+  const labels = document.getElementById('labels')
+  const steps = [...document.querySelectorAll('.step')]
+  const rail = [...document.querySelectorAll('.rail span')]
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+  const lerp = (a, b, t) => a + (b - a) * t
+  const seg = (p, a, b) => clamp((p - a) / (b - a))
+  const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 // in-out cubic
+  const out = (t) => 1 - Math.pow(1 - t, 3)
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+  const TRAY_H = 30, LID_TOP = 150, BAND_TOP = 92
+  let S = 2.2, scene
+
+  function build() {
+    pin.querySelector('.x-camera')?.remove()
+    pin.querySelector('.x-band')?.remove()
+    const narrow = innerWidth <= 760
+    const vw = innerWidth, vh = pin.clientHeight
+    // size the box to the room there is: the exploded stack is about 1.9 box-widths tall on screen
+    S = narrow ? Math.min(vw / 250, vh / 460) : Math.min(vw / 520, vh / 380)
+    pin.style.setProperty('--cx', narrow ? '50%' : '62%')
+    pin.style.setProperty('--cy', narrow ? '40%' : '52%')
+
+    const camera = document.createElement('div')
+    camera.className = 'x-camera'
+    const ground = document.createElement('div')
+    ground.className = 'x-ground'
+    camera.appendChild(ground)
+    pin.prepend(camera)
+
+    function face(parent, { U, V, O, w, h, img, bg, cls = '' }) {
+      const el = document.createElement('div')
+      el.className = 'x-f ' + cls
+      el.style.width = w * S + 'px'; el.style.height = h * S + 'px'
+      if (bg) el.style.background = bg
+      if (img) el.style.background = `url(${img}) center / 100% 100% no-repeat`
+      const N = cross(U, V)
+      el.style.transform = `matrix3d(${[...U, 0, ...V, 0, ...N, 0, ...O.map((v) => v * S), 1].join(',')})`
+      parent.appendChild(el)
+      return el
+    }
+    function block(parent, [x0, y0, z0], [w, d, h], f) {
+      const o = {}
+      const put = (k, spec) => { if (f[k]) o[k] = face(parent, { ...spec, ...f[k] }) }
+      put('top', { U: [1, 0, 0], V: [0, 1, 0], O: [x0, y0, z0 + h], w, h: d })
+      put('south', { U: [1, 0, 0], V: [0, 0, -1], O: [x0, y0 + d, z0 + h], w, h })
+      put('east', { U: [0, -1, 0], V: [0, 0, -1], O: [x0 + w, y0 + d, z0 + h], w: d, h })
+      return o
+    }
+    const blur = (parent, z, w, d, alpha, px) => {
+      const el = face(parent, { U: [1, 0, 0], V: [0, 1, 0], O: [60 - w / 2, 60 - d / 2, z], w, h: d, cls: 'x-flat' })
+      el.style.background = `radial-gradient(closest-side, rgba(0,0,0,${alpha}), rgba(0,0,0,0))`
+      el.style.filter = `blur(${px}px)`
+      return el
+    }
+
+    blur(ground, 0, 160, 160, 0.9, 16)
+    const tray = block(ground, [1.5, 1.5, 0], [117, 117, TRAY_H], {
+      top: { img: 'assets/inside.png' },
+      south: { bg: 'linear-gradient(#232325, #0b0b0c)' },
+      east: { bg: 'linear-gradient(#141416, #060607)' },
+    })
+    tray.south.style.boxShadow = 'inset 0 1px 0 #ffffff26'
+    const bandShadow = blur(ground, TRAY_H + 0.3, 90, 70, 0.6, 12)
+    const lidShadow = blur(ground, TRAY_H + 0.4, 130, 130, 0.7, 18)
+
+    const lidG = document.createElement('div')
+    lidG.className = 'x-g'
+    ground.appendChild(lidG)
+    const lid = block(lidG, [0, 0, 0], [120, 120, 35], {
+      top: { img: 'assets/front.png' },
+      south: { img: 'assets/side-lying.png' },
+      east: { img: 'assets/side-lying.png' },
+    })
+    lid.east.style.filter = 'brightness(0.55)'
+    lid.south.style.filter = 'brightness(0.9)'
+    const sheen = document.createElement('div')
+    sheen.className = 'x-sheen'
+    lid.top.appendChild(sheen)
+
+    const guides = [[118.5, 118.5], [1.5, 118.5], [118.5, 1.5]].map(([gx, gy]) =>
+      face(ground, { U: [0.64, -0.77, 0], V: [0, 0, -1], O: [gx, gy, LID_TOP - 2], w: 0.45, h: LID_TOP - 3 - TRAY_H, cls: 'x-guide' }))
+
+    const mark = document.createElement('div')
+    mark.className = 'x-f'
+    mark.style.width = mark.style.height = '1px'
+    ground.appendChild(mark)
+
+    const band = document.createElement('img')
+    band.src = 'assets/band.png'
+    band.alt = ''
+    band.className = 'x-band'
+    const bw = 120 * S * 1.05, bh = bw * 376 / 366
+    band.style.width = bw + 'px'; band.style.height = bh + 'px'
+    pin.appendChild(band)
+
+    scene = { ground, lidG, lid, tray, guides, mark, band, bw, bh, bandShadow, lidShadow }
+  }
+
+  function render(p) {
+    const { ground, lidG, lid, tray, guides, mark, band, bw, bh, bandShadow, lidShadow } = scene
+    const narrow = innerWidth <= 760
+
+    // the camera turns slowly the whole way down
+    const rz = lerp(30, 46, ease(p)), rx = lerp(63, 56, ease(p))
+    const lift = ease(seg(p, 0.1, 0.4))     // lid comes off
+    const look = ease(seg(p, 0.4, 0.52)) * (1 - ease(seg(p, 0.58, 0.68))) // lean in on the tray
+    const rise = ease(seg(p, 0.6, 0.82))    // band comes up
+    const all = out(seg(p, 0.86, 0.96))     // pull back, label the parts
+
+    const yBase = narrow ? 70 : 120
+    const y = (lerp(yBase * 0.35, yBase, lift) - look * 40 * S / 2.2 + all * 10) * S / 2.2
+    const zoom = lerp(narrow ? 1.12 : 1.3, 1, lift) * lerp(1, 1.08, look) * lerp(1, 0.94, all)
+    ground.style.transform = `translate(0px, ${y}px) scale(${zoom}) rotateX(${rx + look * 4}deg) rotateZ(${rz}deg)`
+
+    const lz = lerp(0, LID_TOP, lift) * lerp(1, 1.04, all)
+    const tw = lift * (1 - 0.2 * look)
+    lidG.style.transform = `translate3d(${60 * S}px, ${60 * S}px, ${lz * S}px) rotateZ(${-6 * tw}deg) rotateX(${4 * tw}deg) rotateY(${-3 * tw}deg) translate3d(${-60 * S}px, ${-60 * S}px, 0)`
+    lidShadow.style.opacity = String(Math.sin(Math.PI * lift) * 0.7) // the lid's shadow on the tray while it is near
+    for (const g of guides) g.style.opacity = String(all)
+
+    const bz = lerp(TRAY_H + 2, BAND_TOP, rise)
+    mark.style.transform = `translate3d(${60 * S}px, ${60 * S}px, ${bz * S}px)`
+    bandShadow.style.opacity = String(0.4 + 0.6 * rise)
+    const m = mark.getBoundingClientRect(), s = pin.getBoundingClientRect()
+    const show = clamp(rise / 0.3)
+    const k = lerp(0.72, 1, out(rise))
+    band.style.opacity = String(show)
+    band.style.transform = `translate(${m.left - s.left - bw / 2}px, ${m.top - s.top - bh / 2}px) scale(${k})`
+
+    // copy
+    for (const el of steps) {
+      const a = +el.dataset.in, b = +el.dataset.out
+      const o = Math.min(seg(p, a - 0.04, a), 1 - seg(p, b, b + 0.04))
+      el.style.opacity = String(o)
+      el.style.visibility = o > 0.01 ? 'visible' : 'hidden'
+      const dy = (1 - o) * (p < a ? 16 : -16)
+      el.style.transform = narrow ? `translateY(${dy}px)` : `translateY(calc(-50% + ${dy}px))`
+    }
+    const marks = [0, 0.17, 0.42, 0.64, 0.88, 1.0001]
+    rail.forEach((r, i) => r.style.setProperty('--f', clamp((p - marks[i]) / (marks[i + 1] - marks[i])).toFixed(3)))
+
+    // part labels at the end
+    if (all > 0.01) {
+      const r = (el) => el.getBoundingClientRect()
+      const L = r(lid.east), T = r(tray.east)
+      const B = { right: m.left - s.left + bw * k * 0.42, top: m.top - s.top }
+      const X = narrow ? s.width - 18 : Math.min(s.width - 90, L.right - s.left + 170)
+      const pts = [
+        [L.left - s.left + L.width * 0.5, L.top - s.top + L.height * 0.5, 'LID'],
+        [B.right, B.top, 'BAND'],
+        [T.left - s.left + T.width * 0.5, T.top - s.top + T.height * 0.5, 'TRAY'],
+      ]
+      labels.style.opacity = String(all)
+      if (narrow) {
+        const Ls = r(lid.south), Ts = r(tray.south)
+        const tags = [
+          [Ls.left - s.left + Ls.width * 0.5, Ls.top - s.top + Ls.height * 0.5, 'LID'],
+          [m.left - s.left - bw * k * 0.28, m.top - s.top + bh * k * 0.3, 'BAND'],
+          [Ts.left - s.left + Ts.width * 0.5, Ts.top - s.top + Ts.height * 0.62, 'TRAY'],
+        ]
+        labels.innerHTML = tags.map(([cx, cy, t]) => {
+          const w = t.length * 12 + 18
+          return `<rect x="${cx - w / 2}" y="${cy - 13}" width="${w}" height="26" rx="13" fill="#0B0B0Ccc" stroke="#ffffff40"/><text x="${cx + 1.5}" y="${cy + 4.5}" text-anchor="middle" font-size="11">${t}</text>`
+        }).join('')
+        labels.style.opacity = String(all)
+        return
+      }
+      labels.innerHTML = pts.map(([ax, ay, t]) => `<circle cx="${ax}" cy="${ay}" r="3.5" fill="#E9E9EA"/><path d="M${ax + 6} ${ay}H${X - 12}" stroke="#fff" stroke-opacity=".45"/><text x="${X}" y="${ay + 5}">${t}</text>`).join('')
+    } else if (labels.innerHTML) { labels.innerHTML = ''; labels.style.opacity = '0' }
+  }
+
+  // progress follows the scroll position, eased a touch so the box glides rather than ticks
+  let target = 0, shown = -1, raf = 0
+  const read = () => {
+    const max = track.offsetHeight - pin.clientHeight
+    target = clamp(-track.getBoundingClientRect().top / max)
+  }
+  const tick = () => {
+    raf = 0
+    const next = reduce.matches ? target : shown < 0 ? target : shown + (target - shown) * 0.16
+    shown = Math.abs(next - target) < 0.0004 ? target : next
+    render(shown)
+    if (shown !== target) raf = requestAnimationFrame(tick)
+  }
+  const kick = () => { read(); if (!raf) raf = requestAnimationFrame(tick) }
+
+  build()
+  read(); shown = target; render(shown)
+  addEventListener('scroll', kick, { passive: true })
+  let w = innerWidth
+  addEventListener('resize', () => {
+    if (innerWidth === w && innerWidth <= 760) return kick() // mobile toolbar show/hide: no rebuild
+    w = innerWidth; build(); read(); shown = target; render(shown)
+  })
+  document.body.dataset.ready = '1'
+}
+</script>
+</body>
+</html>
