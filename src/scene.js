@@ -7,15 +7,16 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Vector3, Quaternion, Matrix4, Euler,
   BoxGeometry, Box3, PlaneGeometry, ShapeGeometry, Shape, Path, MeshStandardMaterial, ShadowMaterial,
-  MeshBasicMaterial, DirectionalLight, HemisphereLight, PMREMGenerator, TextureLoader,
-  SRGBColorSpace, ACESFilmicToneMapping, PCFSoftShadowMap, BackSide, DoubleSide, MathUtils,
+  MeshBasicMaterial, DirectionalLight, HemisphereLight, PMREMGenerator, CanvasTexture,
+  SRGBColorSpace, ACESFilmicToneMapping, PCFShadowMap, BackSide, DoubleSide, MathUtils,
 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { buildBand } from './band.js'
+import { boxArt } from './boxart.js'
 
 const LID = { w: 120, h: 35, wall: 1.6 }
 const TRAY = { w: 116, h: 30 }
-const CUT = { x: 2.0, z: 4.9, w: 61, d: 33.6 } // the printed cut-out on inside.jpg, mm on the tray top
+const CUT = { x: 2.0, z: 4.9, w: 61, d: 33.6 } // the cut-out in the tray top, mm (the inside art draws its rim)
 const CURL_COIL = 1.6, CURL_OPEN = 0.72 // relaxed curl, as it comes out of the box; it keeps this curl while it threads
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
@@ -33,7 +34,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
   renderer.toneMappingExposure = 1.08
   renderer.outputColorSpace = SRGBColorSpace
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = PCFSoftShadowMap
+  renderer.shadowMap.type = PCFShadowMap
 
   const scene = new Scene()
   const pmrem = new PMREMGenerator(renderer)
@@ -56,12 +57,16 @@ export async function createScene(canvas, { reduce = false } = {}) {
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true
   scene.add(floor)
 
-  // ---- textures and materials
-  const loader = new TextureLoader(), aniso = renderer.capabilities.getMaxAnisotropy()
-  const load = (url) => new Promise((ok, no) => loader.load(url, (t) => { t.colorSpace = SRGBColorSpace; t.anisotropy = aniso; ok(t) }, undefined, no))
-  const [frontTex, sideTex, insideTex, backTex] = await Promise.all(['assets/front.jpg', 'assets/side-lying.png', 'assets/inside.jpg', 'assets/back.png'].map(load))
-  // the back art is 319 x 282: fit it to the square base without stretching (edges clamp to its black)
-  backTex.repeat.set(1, 319 / 282); backTex.offset.set(0, -(319 / 282 - 1) / 2)
+  // ---- the band, built first: the lid's picture of it is a render of this model
+  const aniso = renderer.capabilities.getMaxAnisotropy()
+  const band = await buildBand(aniso)
+  const artSize = Math.min(renderer.capabilities.maxTextureSize, innerWidth <= 760 ? 1024 : 2048)
+
+  // ---- box art, drawn as vectors (src/boxart.js)
+  const hole = [((CUT.x - CUT.w / 2) / TRAY.w + 0.5) * 720, (0.5 - (CUT.d / 2 - CUT.z) / TRAY.w) * 720, (CUT.w / TRAY.w) * 720, (CUT.d / TRAY.w) * 720]
+  const drawn = await boxArt({ size: artSize, shot: shootBand(Math.round(artSize * 0.66)), hole })
+  const tex = (c) => { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = aniso; return t }
+  const [frontTex, sideTex, insideTex, backTex] = [drawn.front, drawn.side, drawn.inside, drawn.back].map(tex)
   const art = (map) => new MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.14, roughness: 0.42, shadowSide: DoubleSide })
   const hidden = new MeshBasicMaterial({ visible: false })
   const board = new MeshStandardMaterial({ color: 0x131315, roughness: 0.6 })
@@ -103,7 +108,6 @@ export async function createScene(canvas, { reduce = false } = {}) {
   lid.add(lidOuter, lidInner, lidLip)
 
   // ---- the band
-  const band = await buildBand(aniso)
   scene.add(band.group)
   const clear = band.threadClear
   const relief = band.strap.material.filter((m) => m.normalMap).map((m) => [m, m.normalScale.x])
@@ -142,6 +146,22 @@ export async function createScene(canvas, { reduce = false } = {}) {
   const STRAP_TOP = HOLE.clone().add(v3(0, POP_TOP, 0))
 
   const drag = { yaw: 0, pitch: 0 }
+
+  // a picture of the closed band for the lid, seen the way the print shows it: pod to the left, buckle right
+  function shootBand(px) {
+    const shot = new Scene(), cam = new PerspectiveCamera(24, 1, 10, 1000)
+    shot.environment = scene.environment; shot.environmentIntensity = 0.75
+    const k = new DirectionalLight(0xffffff, 2.4); k.position.set(-80, 120, 90)
+    const r = new DirectionalLight(0xdfe6ff, 1.4); r.position.set(90, 60, -100)
+    shot.add(k, r, new HemisphereLight(0xd0d4da, 0x202226, 0.4), band.group)
+    const a = MathUtils.degToRad(150), e = MathUtils.degToRad(20), d = 170
+    cam.position.set(-3 + d * Math.cos(e) * Math.cos(a), d * Math.sin(e), d * Math.cos(e) * Math.sin(a)); cam.lookAt(-3, 0, 0)
+    renderer.setSize(px, px, false); renderer.render(shot, cam)
+    const c = document.createElement('canvas'); c.width = c.height = px
+    c.getContext('2d').drawImage(renderer.domElement, 0, 0)
+    scene.add(band.group)
+    return c
+  }
 
   // ---- layout
   let W = 1, H = 1, narrow = false
