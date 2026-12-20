@@ -5,7 +5,14 @@
   "description": "Presentation of the ROVE retail box, with an exploded 3D unboxing",
   "type": "module",
   "scripts": {
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "build": "esbuild src/scene.js --bundle --format=esm --minify --outfile=public/scroll3d.js"
   },
-  "engines": { "node": ">=20.11" }
+  "engines": {
+    "node": ">=20.11"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "three": "^0.187.0"
+  }
 }
