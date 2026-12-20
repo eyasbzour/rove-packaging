@@ -248,6 +248,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
 const anchors = [...document.querySelectorAll('[data-s]')]
 const steps = [...document.querySelectorAll('.step')]
 const bars = [...document.querySelectorAll('.meter i')]
+const meter = document.querySelector('.meter')
 const spots = document.querySelector('.spots')
 const spotEls = [...document.querySelectorAll('.spot')]
 
@@ -270,6 +271,8 @@ function storyAt(y) {
 // captions for the unboxing
 function captions(S) {
   const u = S - 1
+  // the meter belongs to the pinned panel: shown only while it is pinned, so it never rides up the screen with it
+  meter.style.opacity = Math.min(1, Math.max(0, u / 0.03), Math.max(0, (1 - u) / 0.04))
   steps.forEach((el, i) => {
     const a = +el.dataset.a, b = +el.dataset.b
     const fin = Math.min(1, Math.max(0, (u - a) / 0.05)), fout = Math.min(1, Math.max(0, ((i === steps.length - 1 ? 1.1 : b) - u) / (i === steps.length - 1 ? 0.1 : 0.05))) // the last fades as the next section arrives
