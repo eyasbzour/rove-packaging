@@ -45,7 +45,7 @@ function explode(stage, { S = 2.2, lidZ = 150, bandZ = 88, trayH = 30, x = 0, y 
   // floor shadow, then the tray: black outside, its top is the inside panel
   blurPlane(0, 160, 160, 0.9, 16)
   const tray = block(ground, [1.5, 1.5, 0], [117, 117, trayH], {
-    top: { img: 'assets/inside.png' },
+    top: { img: 'assets/x-inside.jpg' },
     south: { bg: 'linear-gradient(#232325, #0b0b0c)' },
     east: { bg: 'linear-gradient(#141416, #060607)' },
   })
@@ -55,9 +55,9 @@ function explode(stage, { S = 2.2, lidZ = 150, bandZ = 88, trayH = 30, x = 0, y 
   // the lid, lifted and a little turned
   const lid = group(ground, `translate3d(${60 * S}px, ${60 * S}px, ${lidZ * S}px) rotateZ(-6deg) rotateX(4deg) rotateY(-3deg) translate3d(${-60 * S}px, ${-60 * S}px, 0)`)
   const lidEls = block(lid, [0, 0, 0], [120, 120, 35], {
-    top: { img: 'assets/front.png' },
-    south: { img: 'assets/side-lying.png' },
-    east: { img: 'assets/side-lying.png' },
+    top: { img: 'assets/x-front.jpg' },
+    south: { img: 'assets/x-side.png' },
+    east: { img: 'assets/x-side.png' },
   })
   lidEls.east.style.filter = 'brightness(0.55)'
   lidEls.south.style.filter = 'brightness(0.9)'
@@ -70,10 +70,10 @@ function explode(stage, { S = 2.2, lidZ = 150, bandZ = 88, trayH = 30, x = 0, y 
     const el = face(ground, { U: [0.64, -0.77, 0], V: [0, 0, -1], O: [gx, gy, lidZ - 2], w: 0.45, h: lidZ - 3 - trayH, cls: 'x-guide' })
   }
 
-  // a marker where the band floats; the band itself is the photo, facing the camera
+  // a marker where the band floats; the band itself is a render of the 3D model (x-* files: exported from src/boxart.js and src/band.js), facing the camera
   const mark = face(ground, { U: [1, 0, 0], V: [0, 1, 0], O: [60, 60, bandZ], w: 0.1, h: 0.1 })
   const band = document.createElement('img')
-  band.src = 'assets/band.png'
+  band.src = 'assets/x-band.webp'
   band.className = 'x-band'
   stage.appendChild(band)
   return new Promise((done) => requestAnimationFrame(() => {
