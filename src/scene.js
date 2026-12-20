@@ -27,9 +27,8 @@ const spring = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.exp(-6 * t) * Math.cos
 const v3 = (x, y, z) => new Vector3(x, y, z)
 const lerpV = (a, b, t) => a.clone().lerp(b, t)
 
-export async function createScene(canvas, { lowPower = false, reduce = false } = {}) {
+export async function createScene(canvas, { reduce = false } = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
   renderer.toneMapping = ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.08
   renderer.outputColorSpace = SRGBColorSpace
@@ -148,13 +147,15 @@ export async function createScene(canvas, { lowPower = false, reduce = false } =
   let W = 1, H = 1, narrow = false
   function resize(w, h) {
     W = w; H = h; narrow = w <= 760
+    // phones have a third of a desktop's pixels: draw them sharper, or thin edge highlights break into dots
+    renderer.setPixelRatio(Math.min(devicePixelRatio, narrow ? 2 : 1.5))
     renderer.setSize(w, h, false)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
   }
 
   const target = new Vector3()
-  const G = new Matrix4(), Ginv = new Matrix4(), M = new Matrix4(), tmpQ = new Quaternion(), tmpV = new Vector3(), one = new Vector3(1, 1, 1)
+  const Ginv = new Matrix4(), M = new Matrix4(), tmpQ = new Quaternion(), tmpV = new Vector3(), one = new Vector3(1, 1, 1)
   const podFree = { p: new Vector3(), q: new Quaternion() }
 
   // place the band group so that band-frame point `anchor` lands on world point `at`
@@ -182,7 +183,7 @@ export async function createScene(canvas, { lowPower = false, reduce = false } =
     explore += (exploreTo - explore) * 0.12
     if (Math.abs(exploreTo - explore) < 1e-3) explore = exploreTo
     // phones: the model lives in the top ~55% of the screen; the copy has the bottom to itself
-    const story = narrow ? Math.max(1.6, 0.98 / camera.aspect) : Math.max(1, 1.2 / camera.aspect)
+    const story = narrow ? Math.max(1.6, 1.06 / camera.aspect) : Math.max(1, 1.2 / camera.aspect)
     const fit = lerp(story, Math.max(1.1, 0.62 / camera.aspect), explore)
     const a = MathUtils.degToRad(az), e = MathUtils.degToRad(el), d = dist * fit
     camera.position.set(tgt.x + d * Math.cos(e) * Math.cos(a), tgt.y + d * Math.sin(e), tgt.z + d * Math.cos(e) * Math.sin(a))

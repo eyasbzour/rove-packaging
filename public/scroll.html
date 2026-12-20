@@ -25,7 +25,8 @@ a { color: inherit; }
 ::selection { background: var(--led); color: var(--bg); }
 
 /* the stage sits behind everything; sections scroll over it */
-.stage { position: fixed; inset: 0; z-index: 0;
+@property --cx { syntax: '<percentage>'; inherits: false; initial-value: 66%; }
+.stage { position: fixed; inset: 0; z-index: 0; transition: --cx .9s cubic-bezier(.22,1,.36,1);
   background: radial-gradient(70% 80% at var(--cx, 66%) 46%, oklch(24% 0.008 255) 0%, oklch(15% 0.006 255) 58%, oklch(11.5% 0.005 255) 100%); }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
 .stage .fallback { display: none; position: absolute; inset: 0; margin: auto; width: min(80vw, 520px); height: auto; }
@@ -141,6 +142,7 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
 @media (pointer: coarse) {
   .turn { display: inline-flex; right: var(--pad); top: calc(54svh - 64px); transition: opacity .25s; }
 }
+.past-model .turn, .nogl .turn { opacity: 0; pointer-events: none; }
 .exploring .stage { z-index: 40; }
 .exploring #gl { touch-action: none; }
 .exploring .stage::after, .exploring .turn, .exploring .spots { opacity: 0; pointer-events: none; }
@@ -238,7 +240,7 @@ main, header { transition: opacity .25s; }
 </footer>
 
 <script type="module">
-import { createScene } from './scroll3d.js'
+import { createScene } from './scroll3d.js?v=5c533c5d62'
 
 const canvas = document.getElementById('gl')
 const stage = document.querySelector('.stage')
@@ -250,7 +252,7 @@ const spots = document.querySelector('.spots')
 const spotEls = [...document.querySelectorAll('.spot')]
 
 let view = null
-try { view = await createScene(canvas, { lowPower: matchMedia('(max-width: 760px)').matches, reduce }) }
+try { view = await createScene(canvas, { reduce }) }
 catch (e) { document.documentElement.classList.add('nogl'); console.warn(e) }
 
 // story position S from scroll: anchor i starts at S = i
@@ -306,8 +308,11 @@ addEventListener('pointermove', (e) => {
   drag.x = e.clientX; drag.y = e.clientY; drag.t = e.timeStamp
 })
 const setExplore = (on) => {
-  exploring = on; root.classList.toggle('exploring', on); view?.setExplore(on)
-  if (on) document.querySelector('.done').focus()
+  if (!view) return
+  // leaving: take the nearest way home, however many turns the glide added
+  if (!on) { view.drag.yaw = ((view.drag.yaw % 360) + 540) % 360 - 180; vel.yaw = vel.pitch = 0 }
+  exploring = on; root.classList.toggle('exploring', on); view.setExplore(on)
+  document.querySelector(on ? '.done' : '.turn').focus()
 }
 document.querySelector('.turn').addEventListener('click', () => setExplore(true))
 document.querySelector('.done').addEventListener('click', () => setExplore(false))
@@ -349,6 +354,7 @@ function frame(now) {
     captions(shown)
     const cx = shown < 2 ? '66%' : shown < 3 ? '34%' : shown < 4 ? '50%' : '30%'
     if (cx !== lastCx) { lastCx = cx; stage.style.setProperty('--cx', cx) }
+    root.classList.toggle('past-model', shown > 4.05) // the feature list covers the model: no Turn it there
   }
   if (view) { view.render(shown, reduce ? 0 : now / 1000); place(shown) }
   requestAnimationFrame(frame)

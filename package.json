@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "build": "esbuild src/scene.js --bundle --format=esm --minify --outfile=public/scroll3d.js"
+    "build": "esbuild src/scene.js --bundle --format=esm --minify --outfile=public/scroll3d.js && node stamp.mjs"
   },
   "engines": {
     "node": ">=20.11"

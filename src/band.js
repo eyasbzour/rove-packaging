@@ -15,38 +15,45 @@ import {
 const A = 24, B = 30            // loop centreline: ellipse half-axes (perimeter about 170 mm)
 const T = 1.6, W = 22, BIND = 1.2 // strap thickness, width, binding band on each edge
 const T_BUCKLE = -0.15            // where the buckle sits on the ellipse (radians, right side)
-const OVER = 3, FOLD_R = 0.85, TAIL = 40 // past the buckle, fold radius (diameter = strap thickness + 0.1: the end lies flush), folded tail length
 const DS = 0.5                    // ribbon sampling step
+// buckle outer bar, the one the end folds over: length along the strap, height above the strap face, thickness, bevel
+const BAR = { len: 7.5, gap: 2.35, h: 1.5, bevel: 0.3 }, BUCKLE_I = 3 // the buckle sits at this strap sample
+const FLUSH = T + 0.1             // folded tail on the loop: centre to centre (lies flush)
+const OVER_BAR = T / 2 + BAR.gap + BAR.h + BAR.bevel + T / 2 + 0.6 // folded tail over the bar: centre to centre (the straight bar stands proud of the curved loop at its ends)
+const BAR_END = BUCKLE_I * DS + BAR.len / 2 + BAR.bevel, BAR_START = BAR_END - BAR.len - 2 * BAR.bevel // bar edges, from the buckle's sewn end
+const OVER = Math.ceil((BAR_END + 0.4) / DS) * DS, TAIL = 40 // run past the buckle before folding; folded tail length
 const POD_HALF = 21               // pod rail/body half-length along the strap
 const PITCH = 1.1                 // cord pitch
 let LOOP_AT = 0                   // sample index where the loop reaches the buckle again
 
 // ---------------------------------------------------------------- closed reference curve
 function ellipse(t) { return new Vector2(A * Math.cos(t), B * Math.sin(t)) }
-function closedReference() {
+function closedReference(high = false) { // high: the tail stays up at bar height all the way (the fold's first stage)
   const pts = []
   const t0 = T_BUCKLE, t1 = T_BUCKLE + 2 * Math.PI
   for (let i = 0; i <= 1600; i++) pts.push(ellipse(t0 + ((t1 - t0) * i) / 1600))
-  // run on past the buckle, fold outward, then lie back along the outside as the tail
+  // run on through the buckle and past its outer bar, fold back over the bar, then lie along the outside of the
+  // loop as the tail: up over the bar, then down to lie flush on the strap. sg is the place along the loop,
+  // 0 where the end passes the buckle's sewn end, negative back round the loop
   const resample = arcResample(pts, DS)
-  let { p, th } = endFrame(resample)
-  const out = [...resample]
+  const { p: endP, th } = endFrame(resample)
   LOOP_AT = resample.length
-  for (let s = DS; s <= OVER; s += DS) { p = p.clone().add(dir(th).multiplyScalar(DS)); out.push(p) }
-  const turn = Math.round((Math.PI * FOLD_R) / DS)
-  for (let i = 0; i < turn; i++) { th -= Math.PI / turn; p = p.clone().add(dir(th).multiplyScalar(DS)); out.push(p) }
-  const tail = Math.round(TAIL / DS)
-  for (let i = 0; i < tail; i++) {
-    // follow the outside of the loop back the other way at fold-diameter offset
-    th -= DS * curvatureAtOffset(p)
-    p = p.clone().add(dir(th).multiplyScalar(DS)); out.push(p)
+  const onLoop = (sg) => { // point on the loop (or its straight run-on past the buckle) and the direction there
+    if (sg > 0) return [endP.clone().add(dir(th).multiplyScalar(sg)), th]
+    const i = Math.max(1, LOOP_AT - 1 + Math.round(sg / DS)), a = resample[i - 1], b = resample[i]
+    return [b.clone(), Math.atan2(b.y - a.y, b.x - a.x)]
   }
-  return out
-}
-function curvatureAtOffset(p) { // curvature of the ellipse offset that passes near p (approx.)
-  const t = Math.atan2(p.y / B, p.x / A)
-  const k = (A * B) / Math.pow(A * A * Math.sin(t) ** 2 + B * B * Math.cos(t) ** 2, 1.5)
-  return 1 / (1 / k + 2 * FOLD_R)
+  const rise = (sg) => { if (high) return OVER_BAR; const k = Math.min(1, Math.max(0, (sg - BAR_START + 7.5) / 6.5)); return FLUSH + (OVER_BAR - FLUSH) * k * k * (3 - 2 * k) } // clear of the bar, then down
+  const outward = (a) => dir(a - Math.PI / 2) // the loop runs anticlockwise: outside is on its right
+  const end = [endP.clone()]
+  for (let sg = DS; sg <= OVER; sg += DS) end.push(onLoop(sg)[0])
+  const r = OVER_BAR / 2, fold = onLoop(OVER)[0], centre = fold.clone().add(outward(th).multiplyScalar(r))
+  for (let f = 1, n = Math.round((Math.PI * r) / DS); f <= n; f++) {
+    const a = (Math.PI * f) / n
+    end.push(centre.clone().add(outward(th).multiplyScalar(-r * Math.cos(a))).add(dir(th).multiplyScalar(r * Math.sin(a))))
+  }
+  for (let sg = OVER - DS; sg >= OVER - TAIL; sg -= DS) { const [b, a] = onLoop(sg); end.push(b.add(outward(a).multiplyScalar(rise(sg)))) }
+  return [...resample, ...arcResample(end, DS).slice(1)]
 }
 const dir = (th) => new Vector2(Math.cos(th), Math.sin(th))
 function endFrame(pts) {
@@ -68,12 +75,17 @@ function arcResample(pts, ds) {
 const REF = closedReference()
 const N = REF.length
 const L = (N - 1) * DS
-const K = new Float32Array(N) // closed curvature per sample
-for (let i = 1; i < N - 1; i++) {
-  const a = Math.atan2(REF[i].y - REF[i - 1].y, REF[i].x - REF[i - 1].x)
-  const b = Math.atan2(REF[i + 1].y - REF[i].y, REF[i + 1].x - REF[i].x)
-  let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI
-  K[i] = d / DS
+const K = curvature(REF) // closed curvature per sample
+const K_HIGH = curvature(closedReference(true)) // the same with the folded tail held up at bar height
+function curvature(ref) {
+  const k = new Float32Array(N)
+  for (let i = 1; i < Math.min(N, ref.length) - 1; i++) {
+    const a = Math.atan2(ref[i].y - ref[i - 1].y, ref[i].x - ref[i - 1].x)
+    const b = Math.atan2(ref[i + 1].y - ref[i].y, ref[i + 1].x - ref[i].x)
+    let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI
+    k[i] = d / DS
+  }
+  return k
 }
 // the pod sits where the ellipse crosses -X (t = pi)
 const S_POD_I = nearestIndex(new Vector2(-A, 0))
@@ -107,9 +119,11 @@ function centreline(c, d, f, w, P, O, flex = 0, phase = 0) {
       return (c + (1 - c) * closed * closed * (3 - 2 * closed)) * stepK(s / DS)
     }
     // past the buckle the end keeps curling, a little wider than the loop so it spirals clear of the strap
-    // under it; folding (f) then rolls it over to lie along the outside of the loop
-    const curled = (c + (1 - c) * w) * 0.8 * K_END, k = f * f * (3 - 2 * f)
-    return curled + (stepK(s / DS) - curled) * k
+    // under it. Folding (f) then rolls it back over the buckle bar, held up clear of it, and only then lays the
+    // tail down flush on the loop past the bar
+    const i = Math.max(0, Math.min(N - 1, Math.floor(s / DS))), curled = (c + (1 - c) * w) * 0.8 * K_END
+    const a = Math.min(1, f / 0.6), b = Math.max(0, (f - 0.6) / 0.4)
+    return curled + (K_HIGH[i] - curled) * a * a * (3 - 2 * a) + (K[i] - K_HIGH[i]) * b * b * (3 - 2 * b)
   }
   // mean curvature over a step: the boundaries above (pod edges, loop end, fold) move by fractions of a step
   // while threading and cinching; point samples would make the strap and its end twitch in 0.5 mm jumps
@@ -365,8 +379,8 @@ export async function buildBand(aniso = 8) {
   // ---- buckle on the strap's sewn end: two chamfered cross bars and two lugs
   const buckle = new Group()
   const bshape = (w, h, c) => new Shape().moveTo(-w / 2, 0).lineTo(w / 2, 0).lineTo(w / 2, h - c).lineTo(w / 2 - c, h).lineTo(-w / 2 + c, h).lineTo(-w / 2, h - c).lineTo(-w / 2, 0)
-  const bOuter = new Mesh(new ExtrudeGeometry(bshape(7.5, 1.5, 0.5), { depth: 26, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.3, bevelSegments: 2 }), mBar)
-  bOuter.geometry.translate(0, t + 2.35, -13)
+  const bOuter = new Mesh(new ExtrudeGeometry(bshape(BAR.len, BAR.h, 0.5), { depth: 26, bevelEnabled: true, bevelThickness: BAR.bevel, bevelSize: BAR.bevel, bevelSegments: 2 }), mBar)
+  bOuter.geometry.translate(0, t + BAR.gap, -13)
   const bInner = new Mesh(new ExtrudeGeometry(bshape(7.5, 1.3, 0.4), { depth: 26, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.3, bevelSegments: 2 }), mBar)
   bInner.geometry.translate(0, -t - 1.4, -13)
   buckle.add(bOuter, bInner)
@@ -379,7 +393,7 @@ export async function buildBand(aniso = 8) {
   group.add(buckle)
 
   function placeBuckle() {
-    const i = 3, x = P[i * 2], y = P[i * 2 + 1], ox = O[i * 2], oy = O[i * 2 + 1]
+    const i = BUCKLE_I, x = P[i * 2], y = P[i * 2 + 1], ox = O[i * 2], oy = O[i * 2 + 1]
     buckle.position.set(x, y, 0); buckle.rotation.z = Math.atan2(-ox, oy)
   }
   placeBuckle()
@@ -399,7 +413,7 @@ export async function buildBand(aniso = 8) {
   return {
     group, pod, strap, buckle, stitches, led: [led, led2],
     setStrap,
-    length: L, podIndex: S_POD_I, ds: DS,
+    podIndex: S_POD_I, ds: DS,
     // world position of a point on the strap (for labels)
     strapWorld(s, v = new Vector3()) { const i = Math.max(0, Math.min(N - 1, Math.round(s / DS))); return v.set(P[i * 2], P[i * 2 + 1], 0).applyMatrix4(group.matrixWorld) },
     strapCenter(v = new Vector3()) { // centroid of the strap's current shape, band frame
@@ -412,7 +426,6 @@ export async function buildBand(aniso = 8) {
     marks: { sensor: under.position.clone() },
     // strap slid this far is fully out of the pod (its end clear of the narrow bar)
     threadClear: L - S_POD_I * DS + POD_HALF + 8,
-    podWorld(v = new Vector3()) { return v.set(POD_P.x, POD_P.y, 0).applyMatrix4(group.matrixWorld) },
   }
 }
 
