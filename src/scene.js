@@ -8,11 +8,12 @@ import {
   SRGBColorSpace, RepeatWrapping, ACESFilmicToneMapping, VSMShadowMap, BackSide, DoubleSide, MathUtils,
 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { buildBand } from './band.js'
 
 const LID = { w: 120, h: 35, wall: 1.6 }
 const TRAY = { w: 116, h: 30 }
 // the cut-out printed in the tray artwork (inside.png), measured in mm on the 116 mm tray top
+const CLOSE = (() => { const v = new URLSearchParams(location.search).get('closeup'); if (!v) return null; const [a, e, d] = v.split(',').map(Number); return [MathUtils.degToRad(a), MathUtils.degToRad(e), d] })()
 const CUT = { x: 2.2, z: 2.05, w: 56.8, d: 34.5, floor: 9 }
 
 export async function createScene(canvas) {
@@ -99,7 +100,7 @@ export async function createScene(canvas) {
   scene.add(lid)
 
   // ---- the band
-  const band = await buildBand()
+  const band = await buildBand(aniso)
   scene.add(band.group)
 
   // ---- what scroll progress does
@@ -152,6 +153,13 @@ export async function createScene(canvas) {
     target.set(0, lerp(20, 92, lift) - 10 * look + 10 * rise + 4 * all, 0)
     camera.position.set(target.x + dist * Math.cos(el) * Math.sin(az), target.y + dist * Math.sin(el), target.z + dist * Math.cos(el) * Math.cos(az))
     camera.lookAt(target)
+    if (CLOSE) { // ?closeup=az,el,dist : inspect the band on its own
+      const [a, e, d] = CLOSE
+      band.group.updateMatrixWorld()
+      const c = new Vector3(0, 0, 0).applyMatrix4(band.group.matrixWorld)
+      camera.position.set(c.x + d * Math.cos(e) * Math.sin(a), c.y + d * Math.sin(e), c.z + d * Math.cos(e) * Math.cos(a))
+      camera.lookAt(c)
+    }
 
     renderer.render(scene, camera)
 
@@ -182,201 +190,3 @@ function roundedRect(path, cx, cy, w, h, r) {
   path.lineTo(x, y + r); path.quadraticCurveTo(x, y, x + r, y)
   return path
 }
-
-// ---------------------------------------------------------------- band
-// A woven loop strap through a metal pod, with a sliding keeper. The loop lies along x;
-// the strap is 26 mm wide along z. It can fold flat to sit in the tray and open to a wrist loop.
-async function buildBand() {
-  const group = new Group()
-  const STRAP_W = 25, STRAP_T = 2.2, TOP = 26.5
-
-  const loopPts = [
-    [-24, TOP], [-12, TOP + 0.3], [0, TOP + 0.4], [12, TOP + 0.3], [24, TOP],
-    [32.5, 16], [35, 1], [31, -15], [19, -24.5], [0, -27.5], [-19, -24.5], [-31, -15], [-35, 1], [-32.5, 16],
-  ]
-  const fold = ([x, y], f) => {
-    const kx = MathUtils.lerp(0.2, 1, f), ky = MathUtils.lerp(0.42, 1, f), kb = MathUtils.lerp(0.12, 1, f)
-    const X = Math.abs(x) > 24 ? Math.sign(x) * (24 + (Math.abs(x) - 24) * kx) : x
-    const Y = y >= TOP ? y : y >= 0 ? TOP - (TOP - y) * ky : TOP - TOP * ky + y * kb
-    return new Vector3(X, Y, 0)
-  }
-  const curveAt = (f) => new CatmullRomCurve3(loopPts.map((pt) => fold(pt, f)), true, 'centripetal')
-  const N = 320
-  const sweep = (curve) => {
-    // a flat strap with a rectangular section, built along the curve
-    const pts = curve.getSpacedPoints(N)
-    const pos = [], nrm = []
-    const Z = new Vector3(0, 0, 1)
-    const frame = (i) => {
-      const t = curve.getTangentAt(i / N).normalize()
-      const n = new Vector3().crossVectors(Z, t).normalize() // the loop runs clockwise, so Z × t points outward
-      return n
-    }
-    for (let i = 0; i <= N; i++) {
-      const c = pts[i % N], n = frame(i % N)
-      const o = c.clone().addScaledVector(n, STRAP_T / 2), inn = c.clone().addScaledVector(n, -STRAP_T / 2)
-      const zs = [STRAP_W / 2, -STRAP_W / 2]
-      // order per ring: outer+z, outer-z, inner-z, inner+z
-      for (const [v, z] of [[o, zs[0]], [o, zs[1]], [inn, zs[1]], [inn, zs[0]]]) pos.push(v.x, v.y, z)
-      nrm.push(n.x, n.y, n.z)
-    }
-    return { pos, nrm }
-  }
-
-  // index and uv layout is shared by both shapes, so the fold can be a morph
-  const open = sweep(curveAt(1)), flat = sweep(curveAt(0))
-  const len = curveAt(1).getLength()
-  const idx = [], uvs = []
-  const positions = [], morph = []
-  // four faces, each its own vertex strip so normals stay sharp at the edges
-  const faces = [[0, 1, 'outer'], [1, 2, 'edge'], [2, 3, 'inner'], [3, 0, 'edge']]
-  let base = 0
-  for (const [a, b, kind] of faces) {
-    for (let i = 0; i <= N; i++) {
-      for (const k of [a, b]) {
-        const j = (i * 4 + k) * 3
-        positions.push(open.pos[j], open.pos[j + 1], open.pos[j + 2])
-        morph.push(flat.pos[j], flat.pos[j + 1], flat.pos[j + 2])
-        const u = (i / N) * len / 26
-        uvs.push(u, kind === 'edge' ? 0.5 : k === a ? (kind === 'outer' ? 1 : 0) : (kind === 'outer' ? 0 : 1))
-      }
-      if (i < N) {
-        const s = base + i * 2
-        if (kind === 'inner' || (kind === 'edge' && a === 1)) idx.push(s, s + 2, s + 1, s + 1, s + 2, s + 3)
-        else idx.push(s, s + 1, s + 2, s + 1, s + 3, s + 2)
-      }
-    }
-    base += (N + 1) * 2
-  }
-  const strapGeo = new BufferGeometry()
-  strapGeo.setAttribute('position', new Float32BufferAttribute(positions, 3))
-  strapGeo.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
-  strapGeo.setIndex(idx)
-  strapGeo.morphAttributes.position = [new Float32BufferAttribute(morph.map((v, i) => v - positions[i]), 3)]
-  strapGeo.morphTargetsRelative = true
-  strapGeo.computeVertexNormals()
-  // normals for the folded shape, so light follows the fold
-  const flatGeo = strapGeo.clone(); flatGeo.morphAttributes = {}
-  flatGeo.setAttribute('position', new Float32BufferAttribute(morph, 3)); flatGeo.computeVertexNormals()
-  const openN = strapGeo.attributes.normal.array, flatN = flatGeo.attributes.normal.array
-  strapGeo.morphAttributes.normal = [new Float32BufferAttribute(Array.from(flatN, (v, i) => v - openN[i]), 3)]
-
-  const weave = wovenTexture()
-  const strapMat = new MeshStandardMaterial({ map: weave.color, bumpMap: weave.bump, bumpScale: 3, roughness: 0.86, metalness: 0, side: DoubleSide })
-  const strap = new Mesh(strapGeo, strapMat)
-  strap.castShadow = true; strap.receiveShadow = true
-  strap.morphTargetInfluences = [1]
-  group.add(strap)
-
-  // the pod: polished frame around the strap, a dark body underneath, the R on the wide end
-  const chrome = new MeshPhysicalMaterial({ color: 0x9a9da3, metalness: 1, roughness: 0.16, clearcoat: 0.6, clearcoatRoughness: 0.12 })
-  const gunmetal = new MeshPhysicalMaterial({ color: 0x2c2e32, metalness: 0.9, roughness: 0.34 })
-  const PL = 50, PW = 31
-  const frameShape = roundedRect(new Shape(), 0, 0, PL, PW, 8)
-  frameShape.holes.push(roundedRect(new Path(), -3.2, 0, 39, 24.5, 4.5))
-  const frameGeo = new ExtrudeGeometry(frameShape, { depth: 2.4, bevelEnabled: true, bevelThickness: 1.1, bevelSize: 1.1, bevelSegments: 5, curveSegments: 24 })
-  frameGeo.rotateX(-Math.PI / 2)
-  const frame = new Mesh(frameGeo, chrome)
-  frame.position.y = TOP - 0.6
-  const body = new Mesh(new RoundedBoxGeometry(PL - 3, 7, PW - 3, 4, 3), gunmetal)
-  body.position.y = TOP - 1.2 - 3.5
-  const logo = new Mesh(new PlaneGeometry(8.5, 8.5), new MeshStandardMaterial({ map: await logoTexture(), transparent: true, metalness: 0.6, roughness: 0.25 }))
-  logo.rotation.x = -Math.PI / 2
-  logo.rotation.z = Math.PI / 2
-  logo.position.set(PL / 2 - 4.6, frame.position.y + 3.55, 0)
-  const faceShape = roundedRect(new Shape(), -3.2, 0, 39.6, 25.1, 4.6)
-  const faceGeo = new ShapeGeometry(faceShape, 16)
-  const fp = faceGeo.attributes.position, fu = faceGeo.attributes.uv
-  for (let i = 0; i < fp.count; i++) fu.setXY(i, (fp.getX(i) + 23) / 40 * 1.55, (fp.getY(i) + 12.6) / 25.2 * 0.86 + 0.07)
-  faceGeo.rotateX(-Math.PI / 2)
-  const face = new Mesh(faceGeo, new MeshStandardMaterial({ map: weave.face, bumpMap: weave.faceBump, bumpScale: 3, roughness: 0.78 }))
-  face.position.y = TOP + STRAP_T / 2 + 0.55
-  face.receiveShadow = true
-  for (const m of [frame, body]) { m.castShadow = true; m.receiveShadow = true }
-  const pod = new Group()
-  pod.add(frame, body, logo, face)
-  group.add(pod)
-
-  // the keeper, a metal slider on the strap
-  const keeper = new Mesh(new RoundedBoxGeometry(6, 6.4, STRAP_W + 4, 3, 1.6), chrome)
-  keeper.castShadow = true
-  group.add(keeper)
-  const openCurve = curveAt(1), flatCurve = curveAt(0)
-  const KT = 0.34 // where along the loop the keeper sits
-  const kOpen = openCurve.getPointAt(KT), kFlat = flatCurve.getPointAt(KT)
-  const tOpen = openCurve.getTangentAt(KT), tFlat = flatCurve.getTangentAt(KT)
-
-  let openness = 1
-  function setOpen(f) {
-    openness = f
-    strap.morphTargetInfluences[0] = 1 - f
-    keeper.position.lerpVectors(kFlat, kOpen, f)
-    const t = new Vector3().lerpVectors(tFlat, tOpen, f)
-    keeper.rotation.z = Math.atan2(t.y, t.x)
-  }
-  setOpen(1)
-  return {
-    group,
-    setOpen,
-    keeperWorld: (v) => v.copy(keeper.position).add(new Vector3(3, 0, STRAP_W / 2)).applyMatrix4(group.matrixWorld),
-    sideWorld: (v) => v.set(-36, -4, STRAP_W / 2).applyMatrix4(group.matrixWorld),
-  }
-}
-
-// woven fabric: ribs across the strap, a lighter stitched edge along both sides
-function wovenTexture() {
-  const W = 512, H = 128
-  const c = document.createElement('canvas'); c.width = W; c.height = H
-  const b = document.createElement('canvas'); b.width = W; b.height = H
-  const g = c.getContext('2d'), h = b.getContext('2d')
-  g.fillStyle = '#111113'; g.fillRect(0, 0, W, H)
-  h.fillStyle = '#000'; h.fillRect(0, 0, W, H)
-  const ribs = 64
-  for (let i = 0; i < ribs; i++) {
-    const x = (i / ribs) * W, w = W / ribs
-    const grad = g.createLinearGradient(x, 0, x + w, 0)
-    grad.addColorStop(0, '#101012'); grad.addColorStop(0.5, '#4b4c51'); grad.addColorStop(1, '#101012')
-    g.fillStyle = grad; g.fillRect(x, 0, w, H)
-    const bg = h.createLinearGradient(x, 0, x + w, 0)
-    bg.addColorStop(0, '#000'); bg.addColorStop(0.5, '#fff'); bg.addColorStop(1, '#000')
-    h.fillStyle = bg; h.fillRect(x, 0, w, H)
-  }
-  // fine cross threads
-  for (let y = 0; y < H; y += 3) {
-    g.fillStyle = `rgba(255,255,255,${0.025 + Math.random() * 0.03})`; g.fillRect(0, y, W, 1)
-    h.fillStyle = 'rgba(0,0,0,0.25)'; h.fillRect(0, y, W, 1)
-  }
-  // edge binding
-  for (const y of [0, H - 9]) {
-    g.fillStyle = '#4a4b4f'; g.fillRect(0, y, W, 9)
-    for (let x = 0; x < W; x += 8) { g.fillStyle = '#8d8e93'; g.fillRect(x, y + 3, 5, 3) }
-    h.fillStyle = '#888'; h.fillRect(0, y, W, 9)
-  }
-  // the pod face: the same weave, without the binding, a touch brighter where the light catches it
-  const fc = document.createElement('canvas'); fc.width = 512; fc.height = 128
-  const f = fc.getContext('2d')
-  f.drawImage(c, 0, 9, W, H - 18, 0, 0, 512, 128)
-  f.fillStyle = 'rgba(255,255,255,0.06)'; f.fillRect(0, 0, 512, 128)
-  const fb = document.createElement('canvas'); fb.width = 512; fb.height = 128
-  fb.getContext('2d').drawImage(b, 0, 9, W, H - 18, 0, 0, 512, 128)
-  const color = new CanvasTexture(c), bump = new CanvasTexture(b), face = new CanvasTexture(fc), faceBump = new CanvasTexture(fb)
-  color.colorSpace = face.colorSpace = SRGBColorSpace
-  for (const t of [color, bump, face, faceBump]) { t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 8 }
-  return { color, bump, face, faceBump }
-}
-
-async function logoTexture() {
-  try { await document.fonts.load('italic 700 200px Archivo') } catch {}
-  const c = document.createElement('canvas'); c.width = c.height = 256
-  const g = c.getContext('2d')
-  const grad = g.createLinearGradient(0, 40, 0, 220)
-  grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.55, '#b9bcc2'); grad.addColorStop(1, '#eef0f3')
-  g.fillStyle = grad
-  g.font = 'italic 700 220px Archivo, system-ui, sans-serif'
-  g.textAlign = 'center'; g.textBaseline = 'middle'
-  g.fillText('R', 128, 140)
-  const t = new CanvasTexture(c)
-  t.colorSpace = SRGBColorSpace
-  return t
-}
-
