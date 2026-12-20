@@ -378,6 +378,8 @@ export async function buildBand(aniso = 8) {
       return v.set(x / N, y / N, 0)
     },
     podCenter: new Vector3(POD_P.x, POD_P.y, 0),
+    // band-frame points for labels
+    marks: { engraving: rMesh.position.clone(), sensor: under.position.clone() },
     // strap slid this far is fully out of the pod (its end clear of the narrow bar)
     threadClear: L - S_POD_I * DS + POD_HALF + 8,
     podWorld(v = new Vector3()) { return v.set(POD_P.x, POD_P.y, 0).applyMatrix4(group.matrixWorld) },
@@ -389,8 +391,8 @@ export async function buildBand(aniso = 8) {
 function podPart(at, u0, u1, step, secFn, mat) {
   const us = []; for (let u = u0; u < u1 - 1e-6; u += step) us.push(u); us.push(u1)
   const rings = us.map((u) => { const f = at(u); return secFn(u).map(([r, z]) => [f.x + f.ox * r, f.y + f.oy * r, z]) })
-  const m = rings[0].length, pos = [], idx = []
-  rings.forEach((ring) => { for (let j = 0; j <= m; j++) pos.push(...ring[j % m]) })
+  const m = rings[0].length, pos = [], idx = [], uv = [] // uv: u along the sweep (brushing direction), v around
+  rings.forEach((ring, i) => { for (let j = 0; j <= m; j++) { pos.push(...ring[j % m]); uv.push((us[i] - u0) / 40, j / m) } })
   for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < m; j++) {
     const a = i * (m + 1) + j, b = a + 1, c = a + m + 1, d = c + 1
     idx.push(a, c, b, b, c, d)
@@ -398,7 +400,7 @@ function podPart(at, u0, u1, step, secFn, mat) {
   const cap = (ring, toward) => { // fan, wound to face `toward`
     const base = pos.length / 3, ctr = [0, 0, 0]
     ring.forEach((p) => { ctr[0] += p[0] / m; ctr[1] += p[1] / m; ctr[2] += p[2] / m })
-    ring.forEach((p) => pos.push(...p)); pos.push(...ctr)
+    ring.forEach((p) => { pos.push(...p); uv.push(p[0] / 40, p[2] / 40) }); pos.push(...ctr); uv.push(ctr[0] / 40, ctr[2] / 40)
     const c = new Vector3(...ctr), p0 = new Vector3(...ring[0]), p1 = new Vector3(...ring[1])
     const flip = p0.clone().sub(c).cross(p1.clone().sub(c)).dot(toward) < 0
     for (let j = 0; j < m; j++) { const a = base + j, b = base + ((j + 1) % m), o = base + m; idx.push(...(flip ? [o, b, a] : [o, a, b])) }
@@ -406,7 +408,8 @@ function podPart(at, u0, u1, step, secFn, mat) {
   const dirAt = (k) => new Vector3(...rings[k][0]).sub(new Vector3(...rings[k + (k === 0 ? 1 : -1)][0])).normalize()
   cap(rings[0], dirAt(0)); cap(rings[rings.length - 1], dirAt(rings.length - 1))
   const geo = new BufferGeometry()
-  geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals()
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+  geo.setIndex(idx); geo.computeVertexNormals()
   return new Mesh(geo, mat)
 }
 
