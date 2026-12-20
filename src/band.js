@@ -104,10 +104,23 @@ const POD_TH = Math.atan2(REF[S_POD_I + 1].y - REF[S_POD_I - 1].y, REF[S_POD_I +
 const K_END = (K[LOOP_AT - 6] + K[LOOP_AT - 5] + K[LOOP_AT - 4]) / 3 // loop curvature just before the buckle
 const K_MEAN = (2 * Math.PI) / (LOOP_AT * DS) // a circle as long as the loop
 
+// Slack: the band goes on the way it does on a wrist. It closes as a loose loop with the free end just short of the
+// buckle's slot, then the end is pulled through, lengthwise, and the loop tightens. With slack e (mm the loop is
+// longer than closed) the free side, pod to slot, bulges out: a smooth curve leaving the pod and meeting the slot
+// the way the closed band does, e mm longer (see LOOSE)
+const LOOP_LEN = LOOP_AT * DS, HF0 = S_POD_I * DS + POD_HALF + 4, HF = LOOP_LEN - HF0
+const SLACK_MAX = L - LOOP_LEN + 4 // at full slack the end is 4 mm short of the slot
+
 // Centreline for given curl c (0 flat .. 1 closed) and thread d (mm the strap is slid back
 // through the pod; 0 = home). Writes positions and outward normals per sample.
-function centreline(c, d, f, w, P, O, flex = 0, phase = 0) {
+function centreline(c, d, f, w, P, O, flex = 0, phase = 0, e = 0) {
   const sp = S_POD_I * DS + d // strap length at the pod centre
+  const Ls = LOOP_LEN + e, lenF = HF + e
+  const loose = (s) => { // curvature of the (loose) closed loop: the bulge's own, eased in over the first 2 mm of slack
+    if (s < sp || !e) return stepK(s / DS)
+    const t = (s - sp - POD_HALF - 4) / lenF, k = stepK((HF0 + t * HF) / DS) * (HF / lenF)
+    return k + (looseK(e, t) - k) * Math.min(1, e / 2)
+  }
   // fabric: a soft wave travelling along the strap (flex = curvature amplitude), fading in away from the pod
   const give = (s) => {
     if (!flex) return 0
@@ -127,15 +140,15 @@ function centreline(c, d, f, w, P, O, flex = 0, phase = 0) {
     // wrap (w) closes the loop the way it goes round a wrist: a front runs from the pod out to both ends; material
     // behind the front takes its closed curve, the rest keeps the open curl c, so the free end travels the loop's
     // own path and on through the buckle
-    if (s <= LOOP_AT * DS) {
-      const x = s < sp ? s - sp + w * (sp + 8) : sp + w * (LOOP_AT * DS - sp + 8) - s
-      const closed = Math.min(1, Math.max(0, x / 8 + 0.5))
-      return (c + (1 - c) * closed * closed * (3 - 2 * closed)) * stepK(s / DS)
+    if (s <= Ls) {
+      const x = s < sp ? s - sp + w * (sp + 8) : sp + w * (Ls - sp + 8) - s
+      const closed = Math.min(1, Math.max(0, x / 8 + 0.5)), open = s <= LOOP_LEN ? c * stepK(s / DS) : c * 0.8 * K_END
+      return open + (loose(s) - open) * closed * closed * (3 - 2 * closed)
     }
     // past the buckle the end keeps curling, a little wider than the loop so it spirals clear of the strap
     // under it. Folding (f) then rolls it back over the buckle bar, held up clear of it, and only then lays the
     // tail down flush on the loop past the bar
-    const i = Math.max(0, Math.min(N - 1, Math.floor(s / DS))), curled = (c + (1 - c) * w) * 0.8 * K_END
+    const i = Math.max(0, Math.min(N - 1, Math.floor((s - e) / DS))), curled = (c + (1 - c) * w) * 0.8 * K_END
     const a = Math.min(1, f / 0.6), b = Math.max(0, (f - 0.6) / 0.4)
     return curled + (K_HIGH[i] - curled) * a * a * (3 - 2 * a) + (K[i] - K_HIGH[i]) * b * b * (3 - 2 * b)
   }
@@ -161,6 +174,67 @@ function centreline(c, d, f, w, P, O, flex = 0, phase = 0) {
 }
 // curvature is constant over each 0.5 mm step (that is how the shape was built); kSeg averages across steps
 function stepK(x) { return K[Math.max(0, Math.min(K.length - 1, Math.floor(x)))] }
+
+// LOOSE[j]: the bulging free side's curvature, at M + 1 even steps along it, for slack j * LOOSE_STEP mm: the closed
+// band's free side pushed out by a smooth swell (none at the pod or the slot, so it leaves and meets them as the
+// closed band does), as high as the length wanted needs
+const M = 400, LOOSE_STEP = 2, LOOSE = (() => {
+  const base = REF.slice(Math.round(HF0 / DS), LOOP_AT + 1)
+  const out0 = base.map((p, i) => { const a = base[Math.max(0, i - 1)], b = base[Math.min(base.length - 1, i + 1)]; return new Vector2(b.y - a.y, -(b.x - a.x)).normalize() })
+  const curve = (h) => base.map((p, i) => { const t = i / (base.length - 1); return p.clone().addScaledVector(out0[i], h * Math.sin(Math.PI * t) ** 2) })
+  const length = (pts) => { let l = 0; for (let i = 1; i < pts.length; i++) l += pts[i].distanceTo(pts[i - 1]); return l }
+  // curvature measured off a polyline drifts a little when walked again: three smooth terms put the walk's end
+  // exactly on the slot, at the closed band's angle
+  const i0 = Math.round(HF0 / DS), ang = (a, b) => Math.atan2(b.y - a.y, b.x - a.x)
+  const thA = ang(REF[i0], REF[i0 + 1]), thB = ang(REF[LOOP_AT - 1], REF[LOOP_AT])
+  const q0 = REF[LOOP_AT].clone().add(new Vector2(Math.sin(thB), -Math.cos(thB)).multiplyScalar(-0.25)) // walked, it lands 0.25 mm high
+  const walk = (k, len, x) => { // end of the walk with the three terms x added: [x, y, angle]
+    const n = 2000, h = len / n, p = REF[i0].clone(); let th = thA
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, y = t * M, j = Math.min(M - 1, Math.floor(y)), u = t - 0.5
+      const kk = k[j] + (k[j + 1] - k[j]) * (y - j) + (x[0] + x[1] * u + x[2] * (u * u - 1 / 12)) / len
+      const mid = th + (kk * h) / 2; p.x += Math.cos(mid) * h; p.y += Math.sin(mid) * h; th += kk * h
+    }
+    let da = th - thB; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI
+    return [p.x - q0.x, p.y - q0.y, da * 10] // 0.1 rad weighs as 1 mm
+  }
+  const close = (k, len) => {
+    let x = [0, 0, 0]
+    for (let it = 0; it < 4; it++) {
+      const m = walk(k, len, x), J = [0, 1, 2].map((c) => { const y = x.slice(); y[c] += 0.01; return walk(k, len, y).map((v, r) => (v - m[r]) / 0.01) })
+      // solve J^T columns: sum_c J[c][r] dx_c = -m[r]
+      const A = [0, 1, 2].map((r) => [J[0][r], J[1][r], J[2][r], -m[r]])
+      for (let c = 0; c < 3; c++) {
+        let piv = c; for (let r = c + 1; r < 3; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r
+        ;[A[c], A[piv]] = [A[piv], A[c]]
+        for (let r = 0; r < 3; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let q = c; q < 4; q++) A[r][q] -= f * A[c][q] }
+      }
+      x = x.map((v, c) => v + A[c][3] / A[c][c])
+    }
+    for (let j = 0; j <= M; j++) { const u = j / M - 0.5; k[j] += (x[0] + x[1] * u + x[2] * (u * u - 1 / 12)) / len }
+  }
+  const out = []
+  for (let e = 0; e <= SLACK_MAX + LOOSE_STEP; e += LOOSE_STEP) {
+    let lo = 0, hi = 200
+    for (let it = 0; it < 40; it++) { const mid = (lo + hi) / 2; if (length(curve(mid)) < HF + e) lo = mid; else hi = mid }
+    const pts = arcResample(curve(lo), (HF + e) / M), k = new Float32Array(M + 1)
+    for (let i = 1; i < Math.min(M, pts.length - 1); i++) {
+      let a = Math.atan2(pts[i + 1].y - pts[i].y, pts[i + 1].x - pts[i].x) - Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x)
+      while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI
+      k[i] = a / ((HF + e) / M)
+    }
+    k[0] = k[1]; k[M] = k[M - 1]
+    close(k, HF + e)
+    out.push(k)
+  }
+  return out
+})()
+function looseK(e, t) {
+  const x = Math.min(LOOSE.length - 1.001, e / LOOSE_STEP), i = Math.floor(x), f = x - i
+  const y = Math.min(M, Math.max(0, t * M)), j = Math.min(M - 1, Math.floor(y)), g = y - j
+  const at = (k) => k[j] * (1 - g) + k[j + 1] * g
+  return at(LOOSE[i]) * (1 - f) + at(LOOSE[i + 1]) * f
+}
 
 // ---------------------------------------------------------------- textures
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
@@ -419,15 +493,17 @@ export async function buildBand(aniso = 8) {
   }
   placeBuckle()
 
-  let lastC = 1, lastD = 0, lastF = 1, lastW = 1, lastX = 0, lastP = 0
+  let lastC = 1, lastD = 0, lastF = 1, lastW = 1, lastX = 0, lastP = 0, lastS = 1
   // curl: the strap's own curl, 0 flat .. 1 closed; thread: mm slid out of the pod;
   // fold: 0 end straight .. 1 folded back; wrap: 0 open .. 1 wrapped closed from the pod outward
   // flex, phase: the fabric's travelling give (see centreline); 0 for a strap at rest
-  function setStrap(curl, thread, fold = 1, wrap = 1, flex = 0, phase = 0) {
+  // pull: 0 loose, the end short of the buckle's slot .. 1 pulled through and tight (see SLACK_MAX)
+  function setStrap(curl, thread, fold = 1, wrap = 1, flex = 0, phase = 0, pull = 1) {
     if (Math.abs(curl - lastC) < 1e-4 && Math.abs(thread - lastD) < 1e-3 && Math.abs(fold - lastF) < 1e-4 && Math.abs(wrap - lastW) < 1e-4 &&
-      Math.abs(flex - lastX) < 1e-6 && (flex === 0 || Math.abs(phase - lastP) < 1e-3)) return
-    lastC = curl; lastD = thread; lastF = fold; lastW = wrap; lastX = flex; lastP = phase
-    centreline(curl, thread, fold, wrap, P, O, flex, phase)
+      Math.abs(flex - lastX) < 1e-6 && (flex === 0 || Math.abs(phase - lastP) < 1e-3) && Math.abs(pull - lastS) < 1e-4) return
+    lastC = curl; lastD = thread; lastF = fold; lastW = wrap; lastX = flex; lastP = phase; lastS = pull
+    const e = SLACK_MAX * (1 - pull)
+    centreline(curl, thread, fold, wrap, P, O, flex, phase, e)
     restroke(strapGeo); restroke(stitchGeo); placeBuckle()
   }
 

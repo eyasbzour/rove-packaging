@@ -234,7 +234,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
     [1.4, ASIDE.clone().lerp(STRAP_TOP, 0.55).setY(105), 86, 18, 560, 0.15],
     [1.47, podAtPopEnd.clone().lerp(STRAP_TOP, 0.4), 90, 18, 430, 0.15], // threading 1.45 to 1.65
     [1.65, podAtPopEnd.clone().lerp(STRAP_TOP, 0.4), 94, 20, 420, 0.15],
-    [1.75, podAtPopEnd.clone().lerp(podShow, 0.5), 110, 20, 360, 0.15], // wrap 1.65 to 1.82, fold to 1.94
+    [1.75, podAtPopEnd.clone().lerp(podShow, 0.5), 110, 20, 360, 0.15], // wrap 1.65 to 1.79, pull to 1.87, fold to 1.95
     [1.95, v3(0, 150, 0), 128, 16, 270, 0.15],
     [2.0, v3(0, 150, 0), 128, 16, 260, 0.15],
     [2.5, v3(-16, 150, 0), 70, 8, 210, -0.16],
@@ -263,8 +263,9 @@ export async function createScene(canvas, { reduce = false } = {}) {
     const thread = ease(seg(u, 0.45, 0.65))   // strap slides through the still pod
     // phones: the box slides out sideways once the strap is clear of it (sinking, it would pass under the copy panel)
     const leave = narrow ? ease(seg(u, 0.36, 0.44)) : 0
-    const wrap = ease(seg(u, 0.65, 0.82))     // wraps closed from the pod out; the end runs on, curled, through the buckle
-    const F0 = 0.82, F1 = 0.94
+    const wrap = ease(seg(u, 0.65, 0.79))     // wraps closed from the pod out into a loose loop, the end just short of the buckle
+    const cinch = ease(seg(u, 0.79, 0.87))    // the end is pulled through the buckle's slot and the loop tightens
+    const F0 = 0.87, F1 = 0.95
     const fold = ease(seg(u, F0, F1))         // then the end rolls over and lies flush along the loop
     const light = clamp(S - 2), detail = clamp(S - 3), rest = clamp(S - 4)
 
@@ -299,10 +300,11 @@ export async function createScene(canvas, { reduce = false } = {}) {
     const curlNow = pop <= 0 ? CURL_COIL : lerp(CURL_COIL, CURL_OPEN, out(pop))
     const threadNow = lerp(clear, 0, thread)
     // fabric: a soft travelling give while the strap is out and moving, gone once the band is closed
-    const flex = u > 0.3 && u < F1 ? (0.0025 + 0.006 * (Math.sin(Math.PI * pop) + Math.sin(Math.PI * thread) + Math.sin(Math.PI * wrap))) * (1 - seg(u, F0, F1)) : 0
+    // (gone by the time the end meets the buckle, which it has to hit exactly)
+    const flex = u > 0.3 && u < F1 ? (0.0025 + 0.006 * (Math.sin(Math.PI * pop) + Math.sin(Math.PI * thread) + Math.sin(Math.PI * wrap))) * (1 - wrap) : 0
     // packed with the end straight, carrying on the coil's spiral; it rolls over once the loop is closed
     const foldNow = wrap > 0 || thread > 0 ? fold : 0
-    band.setStrap(curlNow, threadNow, foldNow, wrap, reduce ? 0 : flex, time * 2.4)
+    band.setStrap(curlNow, threadNow, foldNow, wrap, reduce ? 0 : flex, time * 2.4, wrap < 1 ? 1 - ease(Math.min(1, wrap / 0.6)) : cinch) // slack comes in as it wraps, all of it before the end nears the buckle
     // packed under the carton: it shows once the carton's floor has lifted above it, so lifting the carton reveals it
     band.strap.visible = band.stitches.visible = band.buckle.visible = 64 * pull > ch - 1.3 || S >= 2
     if (thread === 0 && pop < 1) { // strap anchored by its centre over the hole, rising
