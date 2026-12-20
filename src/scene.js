@@ -159,6 +159,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
     renderer.setSize(px, px, false); renderer.render(shot, cam)
     const c = document.createElement('canvas'); c.width = c.height = px
     c.getContext('2d').drawImage(renderer.domElement, 0, 0)
+    renderer.clear() // this frame was drawn on the page's own canvas: don't let it show, stretched, before the first real frame
     scene.add(band.group)
     return c
   }
