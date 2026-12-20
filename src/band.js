@@ -25,6 +25,7 @@ const OVER = Math.ceil((BAR_END + 0.4) / DS) * DS, TAIL = 40 // run past the buc
 const POD_HALF = 21               // pod rail/body half-length along the strap
 const PITCH = 1.1                 // cord pitch
 let LOOP_AT = 0                   // sample index where the loop reaches the buckle again
+const SPIRAL = -0.5, COIL_FROM = 0.8 // coiled strap (curl past COIL_FROM): curl change along the whole strap, so the turns nest
 
 // ---------------------------------------------------------------- closed reference curve
 function ellipse(t) { return new Vector2(A * Math.cos(t), B * Math.sin(t)) }
@@ -43,17 +44,25 @@ function closedReference(high = false) { // high: the tail stays up at bar heigh
     const i = Math.max(1, LOOP_AT - 1 + Math.round(sg / DS)), a = resample[i - 1], b = resample[i]
     return [b.clone(), Math.atan2(b.y - a.y, b.x - a.x)]
   }
-  const rise = (sg) => { if (high) return OVER_BAR; const k = Math.min(1, Math.max(0, (sg - BAR_START + 7.5) / 6.5)); return FLUSH + (OVER_BAR - FLUSH) * k * k * (3 - 2 * k) } // clear of the bar, then down
+  // the loop's end rides over the sewn end, one strap thickness out, through the buckle's slot: it climbs there
+  // before the bar starts
+  const ride = (sg) => { const k = Math.min(1, Math.max(0, (sg + 13) / 9.5)); return FLUSH * k * k * (3 - 2 * k) }
+  const rise = (sg) => { // the tail: clear of the bar, then down to lie flush on the loop
+    if (high) return OVER_BAR
+    const k = Math.min(1, Math.max(0, (sg - BAR_START + 7.5) / 6.5)), on = ride(sg) + FLUSH
+    return on + (OVER_BAR - on) * k * k * (3 - 2 * k)
+  }
   const outward = (a) => dir(a - Math.PI / 2) // the loop runs anticlockwise: outside is on its right
-  const end = [endP.clone()]
-  for (let sg = DS; sg <= OVER; sg += DS) end.push(onLoop(sg)[0])
-  const r = OVER_BAR / 2, fold = onLoop(OVER)[0], centre = fold.clone().add(outward(th).multiplyScalar(r))
+  const loop = resample.map((p, i) => { const sg = (i - LOOP_AT + 1) * DS, [, a] = onLoop(sg); return sg < -13 ? p : p.clone().add(outward(a).multiplyScalar(ride(sg))) })
+  const end = []
+  for (let sg = DS; sg <= OVER; sg += DS) end.push(onLoop(sg)[0].add(outward(th).multiplyScalar(FLUSH)))
+  const r = (OVER_BAR - FLUSH) / 2, fold = onLoop(OVER)[0], centre = fold.clone().add(outward(th).multiplyScalar(FLUSH + r))
   for (let f = 1, n = Math.round((Math.PI * r) / DS); f <= n; f++) {
     const a = (Math.PI * f) / n
     end.push(centre.clone().add(outward(th).multiplyScalar(-r * Math.cos(a))).add(dir(th).multiplyScalar(r * Math.sin(a))))
   }
   for (let sg = OVER - DS; sg >= OVER - TAIL; sg -= DS) { const [b, a] = onLoop(sg); end.push(b.add(outward(a).multiplyScalar(rise(sg)))) }
-  return [...resample, ...arcResample(end, DS).slice(1)]
+  return arcResample([...loop, ...end], DS)
 }
 const dir = (th) => new Vector2(Math.cos(th), Math.sin(th))
 function endFrame(pts) {
@@ -93,6 +102,7 @@ function nearestIndex(v) { let best = 0, bd = Infinity; for (let i = 0; i < N; i
 const POD_P = REF[S_POD_I].clone()
 const POD_TH = Math.atan2(REF[S_POD_I + 1].y - REF[S_POD_I - 1].y, REF[S_POD_I + 1].x - REF[S_POD_I - 1].x)
 const K_END = (K[LOOP_AT - 6] + K[LOOP_AT - 5] + K[LOOP_AT - 4]) / 3 // loop curvature just before the buckle
+const K_MEAN = (2 * Math.PI) / (LOOP_AT * DS) // a circle as long as the loop
 
 // Centreline for given curl c (0 flat .. 1 closed) and thread d (mm the strap is slid back
 // through the pod; 0 = home). Writes positions and outward normals per sample.
@@ -104,10 +114,14 @@ function centreline(c, d, f, w, P, O, flex = 0, phase = 0) {
     const away = Math.min(1, Math.max(0, (Math.abs(s - sp) - POD_HALF - 4) / 20))
     return flex * away * Math.sin(s * 0.055 - phase)
   }
+  // packed tighter than closed (c > 1) the strap is a coil, off the pod: round, not the loop's ellipse, and a
+  // flat spiral, its curl easing off steadily along the whole strap so each turn sits outside the last.
+  // It turns back into the loop's own shape as it opens
+  const coil = Math.min(1, Math.max(0, (c - COIL_FROM) / 0.3))
   const kAt = (s) => {
     const rel = s - sp
-    if (Math.abs(rel) <= POD_HALF + 4) return stepK((S_POD_I * DS + rel) / DS) // pod holds its curve
-    return kFree(s) + give(s)
+    const k = Math.abs(rel) <= POD_HALF + 4 ? stepK((S_POD_I * DS + rel) / DS) : kFree(s) + give(s) // pod holds its curve
+    return coil ? k + (c * K_MEAN * (1 + SPIRAL * (s / L - 0.5)) - k) * coil : k
   }
   const kFree = (s) => {
     // wrap (w) closes the loop the way it goes round a wrist: a front runs from the pod out to both ends; material
@@ -386,7 +400,7 @@ export async function buildBand(aniso = 8) {
   const bOuter = new Mesh(new ExtrudeGeometry(bshape(BAR.len, BAR.h, 0.5), { depth: 26, bevelEnabled: true, bevelThickness: BAR.bevel, bevelSize: BAR.bevel, bevelSegments: 2 }), mBar)
   bOuter.geometry.translate(0, t + BAR.gap, -13)
   const bInner = new Mesh(new ExtrudeGeometry(bshape(7.5, 1.3, 0.4), { depth: 26, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.3, bevelSegments: 2 }), mBar)
-  bInner.geometry.translate(0, -t - 1.4, -13)
+  bInner.geometry.translate(0, -t - 1.7, -13)
   buckle.add(bOuter, bInner)
   for (const z of [-13.6, 12.2]) {
     const lug = new Mesh(new ExtrudeGeometry(roundRect(new Shape(), 0, 0, 4.6, 7.4, 1.4), { depth: 1.4, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.25, bevelSegments: 2 }), mBar)

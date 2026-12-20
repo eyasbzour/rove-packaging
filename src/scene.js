@@ -117,6 +117,12 @@ export async function createScene(canvas, { reduce = false } = {}) {
   band.setStrap(CURL_OPEN, clear, 0, 0)
   const popAnchor = band.strapCenter(new Vector3())
   const POP_TOP = 130
+  // packed, the coil is taller than the well is deep: it waits sunk in the tray, its top just under the rim
+  band.setStrap(CURL_COIL, clear, 0, 0)
+  const coilC = band.strapCenter(new Vector3()).applyQuaternion(Rflat), p = new Vector3()
+  let coilTop = 0
+  for (let s = 0; s < 260; s++) coilTop = Math.max(coilTop, band.strapWorld(s, p).applyQuaternion(Rflat).y - coilC.y)
+  const POP_FROM = TRAY.h - coilTop - 1
   const popPos = (rise, anchor) => HOLE.clone().add(v3(0, rise, 0)).sub(anchor.clone().applyQuaternion(Rflat))
   const podAtPopEnd = band.podCenter.clone().applyQuaternion(Rflat).add(popPos(POP_TOP, popAnchor))
   const SHOW = v3(0, 150, 0)                    // where the finished band is presented
@@ -292,12 +298,12 @@ export async function createScene(canvas, { reduce = false } = {}) {
     const threadNow = lerp(clear, 0, thread)
     // fabric: a soft travelling give while the strap is out and moving, gone once the band is closed
     const flex = u > 0.3 && u < 0.99 ? (0.0025 + 0.006 * (Math.sin(Math.PI * pop) + Math.sin(Math.PI * thread) + Math.sin(Math.PI * wrap))) * (1 - seg(u, 0.9, 0.99)) : 0
-    // packed with the end folded; it opens as the strap springs up, and rolls back over once the loop is closed
-    const foldNow = pop <= 0 ? 1 : wrap > 0 || thread > 0 ? fold : 1 - out(pop)
+    // packed with the end straight, carrying on the coil's spiral; it rolls over once the loop is closed
+    const foldNow = wrap > 0 || thread > 0 ? fold : 0
     band.setStrap(curlNow, threadNow, foldNow, wrap, reduce ? 0 : flex, time * 2.4)
     band.strap.visible = band.stitches.visible = band.buckle.visible = u > 0.3 || S >= 2
     if (u < 0.5) { // strap anchored by its centre over the hole, rising
-      placeGroup(Rflat, band.strapCenter(tmpV), HOLE.clone().add(v3(0, lerp(16, POP_TOP, spring(pop)), 0)))
+      placeGroup(Rflat, band.strapCenter(tmpV), HOLE.clone().add(v3(0, lerp(POP_FROM, POP_TOP, spring(pop)), 0)))
       placePod(podFree.p, podFree.q, 0)
     } else if (thread === 0) { // strap holds still up top; the pod comes back to its end
       placeGroup(Rflat, popAnchor, STRAP_TOP)
