@@ -278,6 +278,7 @@ export async function buildBand(aniso = 8) {
   const metal = (o = {}) => new MeshPhysicalMaterial({ color: 0x1b1c1f, metalness: 0.85, roughness: 0.42, anisotropy: 0.5, anisotropyMap: brushed, envMapIntensity: 0.6, ...o })
   const mFrame = metal()
   const mBar = metal({ roughness: 0.34 })
+  const mLipIn = new MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.85, metalness: 0.1 }) // inside of the rails' lips: matte, so no bright seam
   const mEngrave = new MeshPhysicalMaterial({ color: 0x9c9ea3, metalness: 1, roughness: 0.42 })
   const mGlass = new MeshPhysicalMaterial({ color: 0x050506, roughness: 0.06, clearcoat: 1, metalness: 0 })
   const mPin = new MeshPhysicalMaterial({ color: 0xd2a650, metalness: 1, roughness: 0.22 })
@@ -310,8 +311,8 @@ export async function buildBand(aniso = 8) {
   const stitches = new Mesh(stitchGeo, [stitchMat, hiddenMat])
   group.add(stitches)
 
-  // ---- pod: a curved bezel. Two end bars and two grooved rails frame the strap, which sits
-  // 1.6 mm below the rim; the body fills the space under the strap. Pieces are swept along the
+  // ---- pod: a curved bezel. Two end bars and two rails frame the strap, which sits 1.6 mm below
+  // the rim; the rails' top lips reach over the strap's grey edges, so only the woven face shows; the body fills the space under the strap. Pieces are swept along the
   // pod's arc with sections that change along it, so the plan-view corners are round.
   const pod = new Group()
   const PP = new Float32Array(N * 2), PO = new Float32Array(N * 2)
@@ -334,14 +335,17 @@ export async function buildBand(aniso = 8) {
   }
   const bar = (u0, u1) => podPart(at, u0, u1, 0.25, (u) => { const w = EDGE - inset(u); return roundBox(BOT, TOP, -w, w, 1.15, 1.4) }, mBar)
   const railSec = (s) => {
-    const p = [[BOT, OPEN], [TOP, OPEN], [TOP, 13.6], [2.25, 14.05], [1.95, 14.35], [1.5, EDGE], [-0.9, EDGE], [-0.9, 14.0], [-2.1, 14.0], [-2.1, EDGE], [-6.2, EDGE], [-6.8, 14.35], [-7.2, 13.95], [BOT, 13.3]]
-    const q = p.map(([r, z]) => [r, s * z])
+    // a slit or a thin groove here reads as a crack from any distance: the lip closes over the strap's
+    // edge (just clear of its face, which is at T / 2) and the outer face is one smooth surface
+    const LIP = W / 2 - BIND - 0.1
+    const p = [[BOT, OPEN], [T / 2 + 0.2, OPEN, 1], [T / 2 + 0.2, LIP, 1], [TOP - 0.35, LIP, 1], [TOP, LIP + 0.35, 1], [TOP, 13.6], [2.25, 14.05], [1.95, 14.35], [1.5, EDGE], [-6.2, EDGE], [-6.8, 14.35], [-7.2, 13.95], [BOT, 13.3]]
+    const q = p.map(([r, z, k]) => [r, s * z, k])
     return s > 0 ? q : q.reverse()
   }
   pod.add(
     bar(U0, IN0 + 0.2), bar(IN1 - 0.2, U1),
-    podPart(at, IN0, IN1, 0.5, () => railSec(1), mFrame),
-    podPart(at, IN0, IN1, 0.5, () => railSec(-1), mFrame),
+    podPart(at, IN0, IN1, 0.5, () => railSec(1), [mFrame, mLipIn]),
+    podPart(at, IN0, IN1, 0.5, () => railSec(-1), [mFrame, mLipIn]),
     podPart(at, IN0, IN1, 0.5, () => roundBox(BOT, -T / 2 - 0.06, -OPEN - 0.1, OPEN + 0.1, 0.01, 0.01, 1), mFrame),
   )
   // engraved R on the wide bar, upright when the pod stands with the wide bar at the bottom
@@ -431,14 +435,16 @@ export async function buildBand(aniso = 8) {
 
 // A rigid part swept along the pod's arc. secFn(u) gives the (r, z) section at u; every section
 // has the same point count. Both ends are capped.
+// a section point may carry a third value, 1: faces between two such points use mat[1] (mat is then an array)
 function podPart(at, u0, u1, step, secFn, mat) {
   const us = []; for (let u = u0; u < u1 - 1e-6; u += step) us.push(u); us.push(u1)
   const rings = us.map((u) => { const f = at(u); return secFn(u).map(([r, z]) => [f.x + f.ox * r, f.y + f.oy * r, z]) })
-  const m = rings[0].length, pos = [], idx = [], uv = [] // uv: u along the sweep (brushing direction), v around
+  const m = rings[0].length, pos = [], idx = [], alt = [], uv = [] // uv: u along the sweep (brushing direction), v around
+  const tag = secFn(u0).map((p) => p[2] ?? 0)
   rings.forEach((ring, i) => { for (let j = 0; j <= m; j++) { pos.push(...ring[j % m]); uv.push((us[i] - u0) / 40, j / m) } })
   for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < m; j++) {
     const a = i * (m + 1) + j, b = a + 1, c = a + m + 1, d = c + 1
-    idx.push(a, c, b, b, c, d)
+    ;(tag[j] && tag[(j + 1) % m] ? alt : idx).push(a, c, b, b, c, d)
   }
   const cap = (ring, toward) => { // fan, wound to face `toward`
     const base = pos.length / 3, ctr = [0, 0, 0]
@@ -452,7 +458,7 @@ function podPart(at, u0, u1, step, secFn, mat) {
   cap(rings[0], dirAt(0)); cap(rings[rings.length - 1], dirAt(rings.length - 1))
   const geo = new BufferGeometry()
   geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new Float32BufferAttribute(uv, 2))
-  geo.setIndex(idx); geo.computeVertexNormals()
+  geo.setIndex([...idx, ...alt]); geo.addGroup(0, idx.length, 0); geo.addGroup(idx.length, alt.length, 1); geo.computeVertexNormals()
   return new Mesh(geo, mat)
 }
 
