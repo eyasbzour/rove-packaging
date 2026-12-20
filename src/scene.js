@@ -200,11 +200,12 @@ export async function createScene(canvas, { reduce = false } = {}) {
   // explore: the model alone, centred on the whole screen (phones open it from a button); eased in and out
   let explore = 0, exploreTo = 0
   const setExplore = (on) => { exploreTo = on ? 1 : 0 }
-  function aim(tgt, az, el, dist, offsetX) {
+  function aim(tgt, az, el, dist, offsetX, S) {
     explore += (exploreTo - explore) * 0.12
     if (Math.abs(exploreTo - explore) < 1e-3) explore = exploreTo
     // phones: the model lives in the top ~55% of the screen; the copy has the bottom to itself
-    const story = narrow ? Math.max(1.6, 1.06 / camera.aspect) : Math.max(1, 1.2 / camera.aspect)
+    // phones: the open box needs the room; once it is gone the band is framed closer
+    const story = narrow ? Math.max(1.35, lerp(1.06, 0.86, clamp((S - 1.3) / 0.3)) / camera.aspect) : Math.max(1, 1.2 / camera.aspect)
     const fit = lerp(story, Math.max(1.1, 0.62 / camera.aspect), explore)
     const a = MathUtils.degToRad(az), e = MathUtils.degToRad(el), d = dist * fit
     camera.position.set(tgt.x + d * Math.cos(e) * Math.cos(a), tgt.y + d * Math.sin(e), tgt.z + d * Math.cos(e) * Math.sin(a))
@@ -329,7 +330,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
 
     const [tg, az, el, dist, off] = camAt(S)
     target.copy(tg)
-    aim(target, az + drag.yaw, clamp(el + drag.pitch, -80, 85), dist, off)
+    aim(target, az + drag.yaw, clamp(el + drag.pitch, -80, 85), dist, off, S)
     renderer.render(scene, camera)
   }
 

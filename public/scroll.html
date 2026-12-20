@@ -27,7 +27,7 @@
   --pad: clamp(20px, 6vw, 112px);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; }
+html { background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 body { font: 16px/1.55 Archivo, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
 a { color: inherit; }
 ::selection { background: var(--ink); color: var(--bg); }
@@ -48,7 +48,11 @@ header { position: fixed; z-index: 20; inset: 0 0 auto 0; display: flex; justify
 .mark { font-size: 16px; font-weight: 650; font-stretch: 125%; letter-spacing: 0.22em; text-decoration: none; }
 .pill { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 20px; border-radius: 999px;
   border: 1px solid var(--line); font-size: 16px; text-decoration: none; transition: border-color .2s, background-color .2s; }
-.pill:hover, .pill:focus-visible { border-color: var(--ink); outline: none; }
+.pill .short { display: none; }
+.pill:focus-visible { border-color: var(--ink); outline: none; }
+.pill:active { transform: scale(.97); }
+/* touch fakes a hover that sticks after the tap: hover styles only for real pointers */
+@media (hover: hover) and (pointer: fine) { .pill:hover { border-color: var(--ink); } .cta:hover { background: color-mix(in oklch, var(--ink) 80%, var(--bg)); } }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
 main { position: relative; z-index: 1; cursor: grab; touch-action: pan-y pinch-zoom; }
@@ -67,7 +71,7 @@ h1, h2 { font-weight: 640; font-stretch: 118%; letter-spacing: -0.02em; line-hei
 .cta { display: inline-flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 26px; border-radius: 999px;
   background: var(--ink); color: var(--bg); font-weight: 600; text-decoration: none; justify-self: start;
   transition: transform .2s cubic-bezier(.22,1,.36,1), background-color .2s; }
-.cta:hover, .cta:focus-visible { background: color-mix(in oklch, var(--ink) 80%, var(--bg)); outline: none; }
+.cta:focus-visible { background: color-mix(in oklch, var(--ink) 80%, var(--bg)); outline: none; }
 .cta:active { transform: scale(.97); }
 .hint { display: flex; align-items: center; gap: 12px; color: var(--mute); font-size: 13px; }
 
@@ -135,6 +139,7 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
   .tracks .col { position: relative; }
   .tracks .col::before { content: ''; position: absolute; z-index: -1; inset: -60px calc(-1 * var(--pad)) 0; background: linear-gradient(transparent, var(--bg) 120px); }
   .pill .label { display: none; }
+  .pill .short { display: inline; } /* a bare dot in a circle told no one what it was */
   .spot span { display: none; }
   .spot::before { content: attr(data-n); width: 22px; height: 22px; display: grid; place-items: center; font-size: 13px; font-weight: 600; background: color-mix(in oklch, var(--bg) 80%, transparent); }
   .keys { display: grid; }
@@ -169,7 +174,7 @@ main, header { transition: opacity .25s; }
 
 <header>
   <a class="mark" href="#top" aria-label="ROVE, back to top">ROVE</a>
-  <a class="pill" href="https://wa.me/12139511902" target="_blank" rel="noopener" aria-label="Ask us on WhatsApp"><i class="dot"></i><span class="label">Ask us on WhatsApp</span></a>
+  <a class="pill" href="https://wa.me/12139511902" target="_blank" rel="noopener" aria-label="Ask us on WhatsApp"><i class="dot"></i><span class="label">Ask us on WhatsApp</span><span class="short">WhatsApp</span></a>
 </header>
 
 <main id="top">
@@ -244,7 +249,7 @@ main, header { transition: opacity .25s; }
 </footer>
 
 <script type="module">
-import { createScene } from './scroll3d.js?v=8325d14b3c'
+import { createScene } from './scroll3d.js?v=0922ffb5ff'
 
 const canvas = document.getElementById('gl')
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
