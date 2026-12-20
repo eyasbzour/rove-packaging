@@ -301,7 +301,8 @@ export async function createScene(canvas, { reduce = false } = {}) {
     // packed with the end straight, carrying on the coil's spiral; it rolls over once the loop is closed
     const foldNow = wrap > 0 || thread > 0 ? fold : 0
     band.setStrap(curlNow, threadNow, foldNow, wrap, reduce ? 0 : flex, time * 2.4)
-    band.strap.visible = band.stitches.visible = band.buckle.visible = u > 0.3 || S >= 2
+    // packed under the carton: it shows once the carton's floor has lifted above it, so lifting the carton reveals it
+    band.strap.visible = band.stitches.visible = band.buckle.visible = 64 * pull > ch - 1.3 || S >= 2
     if (u < 0.5) { // strap anchored by its centre over the hole, rising
       placeGroup(Rflat, band.strapCenter(tmpV), HOLE.clone().add(v3(0, lerp(POP_FROM, POP_TOP, spring(pop)), 0)))
       placePod(podFree.p, podFree.q, 0)
