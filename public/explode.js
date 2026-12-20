@@ -78,7 +78,7 @@ function explode(stage, { S = 2.2, lidZ = 150, bandZ = 88, trayH = 30, x = 0, y 
   stage.appendChild(band)
   return new Promise((done) => requestAnimationFrame(() => {
     const s = stage.getBoundingClientRect(), m = mark.getBoundingClientRect()
-    const w = 120 * S * 1.05
+    const w = 120 * S * 0.82 // fits between the lifted lid and the tray
     band.style.width = w + 'px'
     band.style.height = w * 376 / 366 + 'px'
     band.style.left = m.left - s.left - w / 2 + 'px'
