@@ -320,7 +320,8 @@ export async function createScene(canvas, { reduce = false } = {}) {
     const pulse = light > 0.15 && light < 0.95 ? 0.55 + 0.45 * Math.max(0, Math.sin(time * 4.2)) : 0.35
     for (const l of band.led) l.material.color.setRGB(0.17 * pulse, 1.0 * pulse, 0.53 * pulse)
     glow.intensity = 3 * Math.sin(Math.PI * light)
-    box.visible = S < 1.9
+    box.visible = S < (narrow ? 1.4 : 1.9) // phones: the tray slides under the copy panel by 1.4, where it would show through as a grey ghost
+    floor.visible = box.visible // shadows only while the box is on the table: under parts floating mid-air they read as grey smudges
 
     // rib relief: full close up, faded from afar, where ribs are ~3 px apart and crawl as the strap slides
     const near = clamp((520 - camera.position.distanceTo(band.group.position)) / 300, 0.25, 1)

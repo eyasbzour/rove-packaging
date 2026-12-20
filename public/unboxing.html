@@ -32,7 +32,7 @@ img.x-band { position: absolute; z-index: 2; pointer-events: none; object-fit: f
 <svg id="leaders" width="1920" height="1080"></svg>
 <script src="explode.js"></script>
 <script>
-explode(document.getElementById('xstage'), { S: 2.4, x: -30, y: 196, lidZ: 222, bandZ: 128 }).then(({ lid, tray, band }) => {
+explode(document.getElementById('xstage'), { S: 2.2, x: -30, y: 250, lidZ: 300, bandZ: 165 }).then(({ lid, tray, band }) => {
   const r = (el) => el.getBoundingClientRect()
   const L = r(lid.east), B = r(band), T = r(tray.east)
   const X = 1640
