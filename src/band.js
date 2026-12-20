@@ -11,24 +11,31 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 const SW = 24     // strap width
 const ST = 2.6    // strap thickness
-const TOP = 27    // height of the strap's centreline where it runs over the pod
+const TOP = 27    // height of the strap's centreline at the middle of the pod
+const RP = 36     // radius of the pod's curve (at the strap's centreline)
 const PL = 52, PW = 29, PH = 8 // pod length, width, height
 const TILE = 26   // mm of strap per texture tile
-const KT = 0.3    // where the buckle sits along the loop (0..1, clockwise from the pod)
-const TAIL = 0.17 // how much of the loop the folded-back end covers
+const KT = 0.36   // where the buckle sits along the loop (0..1, clockwise from the pod)
+const TAIL = 0.15 // how much of the loop the folded-back end covers
 
 export async function buildBand(maxAniso = 8) {
   const group = new Group()
 
-  // ---- the loop, and how it folds flat to sit in the tray
+  // ---- the loop. The pod is curved: it and the strap under it follow an arc of radius RP,
+  // then the strap rounds off into a wrist-sized loop. It can fold flat to sit in the tray.
+  const C = TOP - RP                     // centre of the pod's arc
+  const HA = (PL / 2) / RP               // half the angle the pod covers
+  const XE = RP * Math.sin(HA), YE = C + RP * Math.cos(HA) // where the pod ends
+  const arc = []
+  for (let i = 0; i <= 6; i++) { const a = -HA + (2 * HA * i) / 6; arc.push([RP * Math.sin(a), C + RP * Math.cos(a)]) }
   const loopPts = [
-    [-PL / 2, TOP], [-13, TOP], [0, TOP], [13, TOP], [PL / 2, TOP],
-    [31.5, 15], [33, 0], [29, -14], [18, -22.5], [0, -25], [-18, -22.5], [-29, -14], [-33, 0], [-31.5, 15],
+    ...arc,
+    [31, 7.5], [32.5, -4], [28.5, -16], [16.5, -24.5], [0, -27], [-16.5, -24.5], [-28.5, -16], [-32.5, -4], [-31, 7.5],
   ]
   const fold = ([x, y], f) => {
     const kx = MathUtils.lerp(0.15, 1, f), ky = MathUtils.lerp(0.42, 1, f), kb = MathUtils.lerp(0.12, 1, f)
-    const X = Math.abs(x) > PL / 2 ? Math.sign(x) * (PL / 2 + (Math.abs(x) - PL / 2) * kx) : x
-    const Y = y >= TOP ? y : y >= 0 ? TOP - (TOP - y) * ky : TOP - TOP * ky + y * kb
+    const X = Math.abs(x) > XE ? Math.sign(x) * (XE + (Math.abs(x) - XE) * kx) : x
+    const Y = y >= YE - 0.01 ? y : y >= 0 ? YE - (YE - y) * ky : YE - YE * ky + y * kb
     return new Vector3(X, Y, 0)
   }
   const curve = (f) => new CatmullRomCurve3(loopPts.map((p) => fold(p, f)), true, 'centripetal')
@@ -41,8 +48,8 @@ export async function buildBand(maxAniso = 8) {
   const loopSide = new MeshStandardMaterial({ map: tex.loop, normalMap: tex.loopN, normalScale: new Vector2(0.6, 0.6), roughness: 0.95 })
   const binding = new MeshStandardMaterial({ map: tex.binding, roughness: 0.75 })
 
-  // ---- strap: one closed loop, knit outside, loop fabric inside, bound edges
-  const strap = new Mesh(strapGeometry(open, flat, 0, 1, 0, 360, loopLen), [knit, binding, loopSide])
+  // ---- strap: one closed loop, ribbed knit on both faces, bound edges
+  const strap = new Mesh(strapGeometry(open, flat, 0, 1, 0, 360, loopLen), [knit, binding, knit])
   // ---- the end, folded back over the strap after the buckle, loop side out
   const tail = new Mesh(strapGeometry(open, flat, KT, KT + TAIL, ST + 0.05, 70, loopLen), [loopSide, binding, knit])
   for (const m of [strap, tail]) { m.castShadow = true; m.receiveShadow = true; m.morphTargetInfluences = [0] }
@@ -59,35 +66,34 @@ export async function buildBand(maxAniso = 8) {
   const satin = new MeshPhysicalMaterial({ color: 0x5a5d63, metalness: 1, roughness: 0.36, clearcoat: 0.25, clearcoatRoughness: 0.35 })
   const grooveMetal = new MeshPhysicalMaterial({ color: 0x2e3034, metalness: 1, roughness: 0.5 })
 
-  // ---- the pod
+  // ---- the pod, bent along the arc
   const pod = new Group()
-  const under = TOP - ST / 2 // the strap rests on the pod body here
-  const body = new Mesh(extrudeRounded(PL, PW, 4, PH - 1.6, 0.8), gunmetal)
-  body.position.y = under - PH + 0.8
-  // side rails, up to the strap's face, with a groove along the outside
-  const railL = PL - 8
+  const rUnder = RP - ST / 2 // the strap rests on the pod body here
+  // place a part on the arc: angle a from the top, radius r
+  const onArc = (m, a, r) => { m.position.set(r * Math.sin(a), C + r * Math.cos(a), m.position.z); m.rotation.z = -a; return m }
+  const body = new Mesh(arcSolid(C, rUnder - PH, rUnder, HA, PW - 1.6, 0.8), satin)
+  // side rails up to the strap's face, and a groove along each side
   for (const s of [1, -1]) {
-    const rail = new Mesh(new RoundedBoxGeometry(railL, ST + 0.6, 1.7, 3, 0.6), satin)
-    rail.position.set(-0.8, under + (ST + 0.6) / 2 - 0.4, s * (PW / 2 - 0.85))
-    const groove = new Mesh(new RoundedBoxGeometry(PL - 18, 0.7, 0.36, 2, 0.17), grooveMetal)
-    groove.position.set(-0.8, under - PH / 2 + 0.6, s * (PW / 2 + 0.72))
+    const rail = new Mesh(arcSolid(C, rUnder - 0.4, RP + ST / 2 + 0.2, HA - 4 / RP, 0.9, 0.4), satin)
+    rail.position.z = s * (PW / 2 - 0.85)
+    const groove = new Mesh(arcSolid(C, rUnder - PH / 2 - 0.35, rUnder - PH / 2 + 0.35, HA - 9 / RP, 0.2, 0.08), grooveMetal)
+    groove.position.z = s * (PW / 2 + 0.05)
     pod.add(rail, groove)
   }
   // end bars: the strap runs under them; the wider one carries the R
   const barH = ST + 2.2
-  const barA = new Mesh(new RoundedBoxGeometry(4.2, barH, PW + 1.6, 4, 1.4), satin)
-  barA.position.set(-PL / 2 + 2.1, under + barH / 2 - 0.6, 0)
-  const barB = new Mesh(new RoundedBoxGeometry(7.2, barH, PW + 1.6, 4, 1.6), satin)
-  barB.position.set(PL / 2 - 3.6, under + barH / 2 - 0.6, 0)
-  const logo = new Mesh(new PlaneGeometry(6.4, 6.4), new MeshPhysicalMaterial({
+  const rBar = rUnder + barH / 2 - 0.6
+  const barA = onArc(new Mesh(new RoundedBoxGeometry(4.2, barH, PW + 0.4, 4, 1.4), satin), -HA + 2.1 / RP, rBar)
+  const barB = onArc(new Mesh(new RoundedBoxGeometry(7.2, barH, PW + 0.4, 4, 1.6), satin), HA - 3.6 / RP, rBar)
+  const logo = new Mesh(new PlaneGeometry(6.2, 6.2), new MeshPhysicalMaterial({
     map: await logoTexture(), transparent: true, metalness: 1, roughness: 0.12, color: 0xe8eaee, polygonOffset: true, polygonOffsetFactor: -2,
   }))
   logo.rotation.set(-Math.PI / 2, 0, Math.PI / 2) // reads upright with the pod's long side vertical, as on the box
-  logo.position.set(barB.position.x, barB.position.y + barH / 2 + 0.02, 0)
+  logo.position.y = barH / 2 + 0.02
+  barB.add(logo)
   // sensor window underneath
-  const sensor = new Mesh(new RoundedBoxGeometry(20, 1, 14, 3, 0.45), darkMetal)
-  sensor.position.y = body.position.y - 0.85
-  pod.add(body, barA, barB, logo, sensor)
+  const sensor = onArc(new Mesh(new RoundedBoxGeometry(20, 1, 14, 3, 0.45), darkMetal), 0, rUnder - PH - 0.3)
+  pod.add(body, barA, barB, sensor)
   for (const m of pod.children) { m.castShadow = true; m.receiveShadow = true }
   group.add(pod)
 
@@ -175,6 +181,21 @@ function strapGeometry(open, flat, t0, t1, off, M, loopLen) {
   return gO
 }
 
+// a curved slab: the ring between radii r0 and r1 over angles -ha..ha (from the top), centred at (0, cy),
+// extruded across the strap (z) with rounded edges
+function arcSolid(cy, r0, r1, ha, depth, bevel) {
+  const s = new Shape()
+  const A = Math.PI / 2
+  s.moveTo(r0 * Math.cos(A + ha), cy + r0 * Math.sin(A + ha))
+  s.lineTo(r1 * Math.cos(A + ha), cy + r1 * Math.sin(A + ha))
+  s.absarc(0, cy, r1, A + ha, A - ha, true)
+  s.lineTo(r0 * Math.cos(A - ha), cy + r0 * Math.sin(A - ha))
+  s.absarc(0, cy, r0, A - ha, A + ha, false)
+  const g = new ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 48 })
+  g.translate(0, 0, -depth / 2)
+  return g
+}
+
 function extrudeRounded(l, w, r, depth, bevel) {
   const s = new Shape()
   const x = -l / 2, y = -w / 2
@@ -223,7 +244,7 @@ function fabricTextures(aniso) {
   const W = 1024, Hh = 512
   const ribs = 18                       // about 1.45 mm a rib, as in the photo
   const rw = W / ribs
-  const edge = Math.round(Hh * 1.8 / SW) // grey binding, about 1.8 mm each side
+  const edge = Math.round(Hh * 1.2 / SW) // grey binding, about 1.2 mm each side
 
   // --- outside: ribbed knit
   const c = canvas(W, Hh), g = c.getContext('2d')
@@ -274,7 +295,7 @@ function fabricTextures(aniso) {
 
   // --- edges: binding tape only
   const bc = canvas(256, 64), b = bc.getContext('2d')
-  b.fillStyle = '#6c6e73'; b.fillRect(0, 0, 256, 64)
+  b.fillStyle = '#4e5055'; b.fillRect(0, 0, 256, 64)
   for (let x = 0; x < 256; x += 4) { b.fillStyle = 'rgba(0,0,0,0.18)'; b.fillRect(x, 0, 1, 64) }
 
   return {
@@ -287,7 +308,7 @@ function bindEdges(g, h, W, H, e) {
   for (const y of [0, H - e]) {
     const gr = g.createLinearGradient(0, y, 0, y + e)
     const top = y === 0
-    gr.addColorStop(0, top ? '#55575c' : '#7a7c81'); gr.addColorStop(1, top ? '#7a7c81' : '#55575c')
+    gr.addColorStop(0, top ? '#4a4c51' : '#686a6f'); gr.addColorStop(1, top ? '#686a6f' : '#4a4c51')
     g.fillStyle = gr; g.fillRect(0, y, W, e)
     for (let x = 0; x < W; x += 5) { g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(x, y, 1.2, e) }
     h.fillStyle = '#b0b0b0'; h.fillRect(0, y, W, e)
