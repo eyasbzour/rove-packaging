@@ -3,42 +3,49 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0c0d0f">
+<meta name="theme-color" content="#dfe2e6">
 <title>ROVE · Own your health</title>
 <meta name="description" content="ROVE is a health band with no screen. It tracks heart, sleep, activity, mood, blood oxygen and breathing.">
 <link rel="icon" href="data:,">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+/* foil silver, from the box's silver print; the page goes dark only for the light section, where the LED is the point */
+@property --bg { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --mute { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --line { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --green { syntax: '<color>'; inherits: true; initial-value: transparent; }
 :root {
-  --bg: oklch(14.5% 0.006 255);
-  --ink: oklch(95% 0.004 255);
-  --mute: oklch(70% 0.008 255);
-  --line: oklch(95% 0.004 255 / 0.14);
+  --bg: oklch(91% 0.006 255);
+  --ink: oklch(19% 0.01 255);
+  --mute: oklch(43% 0.012 255);
+  --line: oklch(19% 0.01 255 / 0.16);
+  --green: oklch(46% 0.13 152); /* the LED's green, dark enough to read on silver */
+  transition: --bg .7s cubic-bezier(.22,1,.36,1), --ink .7s cubic-bezier(.22,1,.36,1), --mute .7s cubic-bezier(.22,1,.36,1), --line .7s cubic-bezier(.22,1,.36,1), --green .7s cubic-bezier(.22,1,.36,1);
   --led: oklch(87% 0.2 152);
   --pad: clamp(20px, 6vw, 112px);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; }
-body { font: 17px/1.55 Archivo, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+body { font: 16px/1.55 Archivo, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
 a { color: inherit; }
-::selection { background: var(--led); color: var(--bg); }
+::selection { background: var(--ink); color: var(--bg); }
 
 /* the stage sits behind everything; sections scroll over it */
-@property --cx { syntax: '<percentage>'; inherits: false; initial-value: 66%; }
-.stage { position: fixed; inset: 0; z-index: 0; transition: --cx .9s cubic-bezier(.22,1,.36,1);
-  background: radial-gradient(70% 80% at var(--cx, 66%) 46%, oklch(24% 0.008 255) 0%, oklch(15% 0.006 255) 58%, oklch(11.5% 0.005 255) 100%); }
+.stage { position: fixed; inset: 0; z-index: 0; background: var(--bg); }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
 .stage .fallback { display: none; position: absolute; inset: 0; margin: auto; width: min(80vw, 520px); height: auto; }
+:root.dark { --bg: oklch(13% 0.006 255); --ink: oklch(95% 0.004 255); --mute: oklch(70% 0.008 255); --line: oklch(95% 0.004 255 / 0.14); --green: var(--led); }
 .nogl .stage .fallback { display: block; }
 
 header { position: fixed; z-index: 20; inset: 0 0 auto 0; display: flex; justify-content: space-between; align-items: center;
   padding: max(18px, env(safe-area-inset-top)) var(--pad) 18px; }
-.mark { font-size: 17px; font-weight: 650; font-stretch: 125%; letter-spacing: 0.22em; text-decoration: none; }
+.mark { font-size: 16px; font-weight: 650; font-stretch: 125%; letter-spacing: 0.22em; text-decoration: none; }
 .pill { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 20px; border-radius: 999px;
-  border: 1px solid var(--line); font-size: 15px; text-decoration: none; transition: border-color .2s, background-color .2s; }
-.pill:hover, .pill:focus-visible { border-color: var(--led); outline: none; }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--led); }
+  border: 1px solid var(--line); font-size: 16px; text-decoration: none; transition: border-color .2s, background-color .2s; }
+.pill:hover, .pill:focus-visible { border-color: var(--ink); outline: none; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
 main { position: relative; z-index: 1; cursor: grab; touch-action: pan-y pinch-zoom; }
 main :is(a, p, h1, h2, li) { cursor: auto; }
@@ -50,24 +57,21 @@ h1, h2 { font-weight: 640; font-stretch: 118%; letter-spacing: -0.02em; line-hei
 /* hero */
 .hero { height: 100vh; height: 100svh; }
 .hero .in { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-content: center; gap: 28px; max-width: 640px; }
-.hero h1 { font-size: clamp(56px, 9.5vw, 156px); font-stretch: 125%; }
+.hero h1 { font-size: clamp(56px, 7.8vw, 128px); font-stretch: 125%; }
 .hero h1 span { display: block; }
 .hero .lede { font-size: clamp(17px, 1.4vw, 20px); }
 .cta { display: inline-flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 26px; border-radius: 999px;
   background: var(--ink); color: var(--bg); font-weight: 600; text-decoration: none; justify-self: start;
   transition: transform .2s cubic-bezier(.22,1,.36,1), background-color .2s; }
-.cta:hover, .cta:focus-visible { background: var(--led); outline: none; }
+.cta:hover, .cta:focus-visible { background: color-mix(in oklch, var(--ink) 80%, var(--bg)); outline: none; }
 .cta:active { transform: scale(.97); }
-.cta .dot { background: currentColor; box-shadow: none; }
-.hint { display: flex; align-items: center; gap: 12px; color: var(--mute); font-size: 14px; }
-.hint i { width: 1px; height: 34px; background: linear-gradient(oklch(95% 0.004 255 / 0), var(--ink)); transform-origin: top; animation: drip 2s cubic-bezier(.22,1,.36,1) infinite; }
-@keyframes drip { 0% { transform: scaleY(0); } 60% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
+.hint { display: flex; align-items: center; gap: 12px; color: var(--mute); font-size: 13px; }
 
 /* unboxing: captions held in place while the scene plays */
 .unbox { height: 560vh; }
 .unbox .in { position: sticky; top: 0; height: 100vh; height: 100svh; }
 .step { position: absolute; left: 0; top: 50%; max-width: 420px; opacity: 0; transform: translateY(calc(-50% + 16px)); will-change: opacity, transform; }
-.step b { display: block; font-size: 13px; font-weight: 600; letter-spacing: 0.18em; color: var(--led); margin-bottom: 18px; font-variant-numeric: tabular-nums; }
+.step b { display: block; font-size: 13px; font-weight: 600; letter-spacing: 0.18em; color: var(--mute); margin-bottom: 18px; font-variant-numeric: tabular-nums; }
 .step h2 { font-size: clamp(36px, 4.4vw, 68px); }
 .step p { margin-top: 16px; color: var(--mute); max-width: 30ch; }
 .meter { position: absolute; left: 0; bottom: 48px; display: flex; gap: 6px; }
@@ -78,7 +82,7 @@ h1, h2 { font-weight: 640; font-stretch: 118%; letter-spacing: -0.02em; line-hei
 .light { height: 170vh; display: grid; align-items: center; justify-items: end; }
 .light .in { position: sticky; top: 0; height: 100vh; display: grid; align-content: center; justify-items: start; max-width: 520px; }
 .light h2 { font-size: clamp(44px, 6.4vw, 104px); }
-.light h2 em { font-style: normal; color: var(--led); }
+.light h2 em { font-style: normal; color: var(--green); }
 .light p { margin-top: 24px; }
 
 /* detail: drag to turn, labels follow the model */
@@ -88,12 +92,12 @@ h1, h2 { font-weight: 640; font-stretch: 118%; letter-spacing: -0.02em; line-hei
 .detail .hint { margin-top: 18px; }
 .spots { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .4s; }
 .spots.on { opacity: 1; }
-.spot { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 10px; font-size: 14px; white-space: nowrap; will-change: transform; }
-.spot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ink); box-shadow: 0 0 0 5px oklch(14.5% 0.006 255 / 0.5); flex: none; }
-.spot span { padding: 6px 12px; border-radius: 999px; background: oklch(14.5% 0.006 255 / 0.78); border: 1px solid var(--line); }
+.spot { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 10px; font-size: 13px; white-space: nowrap; will-change: transform; }
+.spot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ink); box-shadow: 0 0 0 5px color-mix(in oklch, var(--bg) 50%, transparent); flex: none; }
+.spot span { padding: 6px 12px; border-radius: 999px; background: color-mix(in oklch, var(--bg) 78%, transparent); border: 1px solid var(--line); }
 .spot.left { flex-direction: row-reverse; translate: -100% 0; }
-.keys { display: none; list-style: none; margin-top: 18px; gap: 6px; color: var(--mute); font-size: 15px; }
-.keys li span { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 10px; border: 1.5px solid var(--ink); border-radius: 50%; color: var(--ink); font-size: 12px; font-weight: 600; }
+.keys { display: none; list-style: none; margin-top: 18px; gap: 6px; color: var(--mute); font-size: 16px; }
+.keys li span { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 10px; border: 1.5px solid var(--ink); border-radius: 50%; color: var(--ink); font-size: 13px; font-weight: 600; }
 
 /* what it tracks */
 .tracks { padding-top: 22vh; padding-bottom: 18vh; display: grid; justify-items: end; }
@@ -106,36 +110,34 @@ h1, h2 { font-weight: 640; font-stretch: 118%; letter-spacing: -0.02em; line-hei
 .tracks .box { margin-top: 36px; color: var(--mute); max-width: 44ch; }
 
 footer { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap;
-  padding: 28px var(--pad) max(28px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--mute); font-size: 14px; background: var(--bg); }
+  padding: 28px var(--pad) max(28px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; background: var(--bg); }
 
 /* phones: the scene takes the top, words sit below on a scrim */
 @media (max-width: 760px) {
-  body { font-size: 16px; }
-  .stage { --cx: 50%; }
   .hero .in, .light .in, .detail .in { align-content: end; padding-bottom: max(28px, env(safe-area-inset-bottom)); }
   .hero .in { gap: 18px; }
   .hero h1 { font-size: clamp(40px, 12vw, 60px); }
-  .hero .lede { font-size: 15px; }
+  .hero .lede { font-size: 16px; }
   .light h2, .detail h2 { font-size: clamp(36px, 11vw, 52px); }
   /* the model owns the top of the screen; all copy sits on this panel below it */
   .stage::after { content: ''; position: absolute; inset: auto 0 0 0; height: 46%; pointer-events: none;
-    background: linear-gradient(oklch(14.5% 0.006 255 / 0), var(--bg) 64px); transition: opacity .3s; }
+    background: linear-gradient(transparent, var(--bg) 64px); transition: opacity .3s; }
   .step { top: auto; bottom: max(64px, env(safe-area-inset-bottom)); transform: translateY(16px); max-width: none; right: 0; }
   .meter { bottom: max(28px, env(safe-area-inset-bottom)); }
   @media (max-height: 720px) { .hero .hint { display: none; } }
   .light { justify-items: start; }
   .tracks { justify-items: stretch; padding-top: 70vh; }
   .tracks .col { position: relative; }
-  .tracks .col::before { content: ''; position: absolute; z-index: -1; inset: -60px calc(-1 * var(--pad)) 0; background: linear-gradient(oklch(14.5% 0.006 255 / 0), var(--bg) 120px); }
+  .tracks .col::before { content: ''; position: absolute; z-index: -1; inset: -60px calc(-1 * var(--pad)) 0; background: linear-gradient(transparent, var(--bg) 120px); }
   .pill .label { display: none; }
   .spot span { display: none; }
-  .spot::before { content: attr(data-n); width: 22px; height: 22px; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: oklch(14.5% 0.006 255 / 0.8); }
+  .spot::before { content: attr(data-n); width: 22px; height: 22px; display: grid; place-items: center; font-size: 13px; font-weight: 600; background: color-mix(in oklch, var(--bg) 80%, transparent); }
   .keys { display: grid; }
   .pill { padding: 0 16px; }
 }
 /* explore: on touch screens the model opens full screen to turn freely, so drags never fight the page scroll */
 .turn, .done { position: fixed; z-index: 45; display: none; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px; border-radius: 999px;
-  border: 1px solid var(--line); background: oklch(14.5% 0.006 255 / 0.72); color: var(--ink); font: 600 15px Archivo, system-ui, sans-serif; }
+  border: 1px solid var(--line); background: color-mix(in oklch, var(--bg) 72%, transparent); color: var(--ink); font: 600 16px Archivo, system-ui, sans-serif; }
 .turn svg { width: 18px; height: 18px; }
 @media (pointer: coarse) {
   .turn { display: inline-flex; right: var(--pad); top: calc(54svh - 64px); transition: opacity .25s; }
@@ -146,11 +148,10 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
 .exploring .stage::after, .exploring .turn, .exploring .spots { opacity: 0; pointer-events: none; }
 .exploring main, .exploring header { opacity: 0; pointer-events: none; transition: opacity .25s; }
 .exploring .done { display: inline-flex; right: var(--pad); top: max(18px, env(safe-area-inset-top)); }
-.explore-hint { position: fixed; z-index: 45; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); text-align: center; color: var(--mute); font-size: 14px; display: none; }
+.explore-hint { position: fixed; z-index: 45; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); text-align: center; color: var(--mute); font-size: 13px; display: none; }
 .exploring .explore-hint { display: block; }
 main, header { transition: opacity .25s; }
 @media (prefers-reduced-motion: reduce) {
-  .hint i { animation: none; }
   .step { transition: none; }
 }
 </style>
@@ -169,46 +170,46 @@ main, header { transition: opacity .25s; }
 <main id="top">
   <section class="hero" data-s="0">
     <div class="in">
-      <h1><span>Own your</span><span>health.</span></h1>
+      <h1><span>Own your</span><span>health</span></h1>
       <p class="lede">ROVE is a health band with no screen. The sensor in its black pod tracks your heart, sleep, activity, mood, blood oxygen and breathing, and a woven strap holds it on your wrist.</p>
       <a class="cta" href="https://wa.me/12139511902" target="_blank" rel="noopener"><i class="dot"></i>Ask us on WhatsApp</a>
-      <p class="hint"><i></i>Scroll to open the box</p>
+      <p class="hint">Scroll to open the box</p>
     </div>
   </section>
 
   <section class="unbox" data-s="1" aria-label="Unboxing">
     <div class="in">
-      <div class="step" data-a="0" data-b="0.12"><b>01</b><h2>Lift the lid.</h2><p>The band is packed in two layers.</p></div>
-      <div class="step" data-a="0.12" data-b="0.34"><b>02</b><h2>The pod comes out first.</h2><p>It has its own carton. Pull the tab to lift it out.</p></div>
-      <div class="step" data-a="0.34" data-b="0.58"><b>03</b><h2>The strap is underneath.</h2><p>It's woven, ribbed on the outside, with soft loop fabric against your skin.</p></div>
-      <div class="step" data-a="0.58" data-b="0.76"><b>04</b><h2>Thread it through.</h2><p>The strap slides through both end bars of the pod.</p></div>
-      <div class="step" data-a="0.76" data-b="1.04"><b>05</b><h2>Close the loop.</h2><p>Pull the end through the buckle and fold it back.</p></div>
+      <div class="step" data-a="0" data-b="0.12"><b>01</b><h2>Lift the lid</h2><p>The band is packed in two layers.</p></div>
+      <div class="step" data-a="0.12" data-b="0.34"><b>02</b><h2>The pod comes out first</h2><p>It has its own carton. Pull the tab to lift it out.</p></div>
+      <div class="step" data-a="0.34" data-b="0.58"><b>03</b><h2>The strap is underneath</h2><p>It's woven, ribbed on the outside, with soft loop fabric against your skin.</p></div>
+      <div class="step" data-a="0.58" data-b="0.76"><b>04</b><h2>Thread it through</h2><p>The strap slides through both end bars of the pod.</p></div>
+      <div class="step" data-a="0.76" data-b="1.04"><b>05</b><h2>Close the loop</h2><p>Pull the end through the buckle and fold it back.</p></div>
       <div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     </div>
   </section>
 
   <section class="light" data-s="2">
     <div class="in">
-      <h2>One <em>light</em>,<br>no screen.</h2>
+      <h2>One <em>light</em>,<br>no screen</h2>
       <p class="lede">A small green light next to the sensor shows when the band is reading.</p>
     </div>
   </section>
 
   <section class="detail" data-s="3">
     <div class="in">
-      <h2>Up close.</h2>
+      <h2>Up close</h2>
       <ol class="keys">
         <li><span>1</span>Sensor, green light and two charging pins</li>
         <li><span>2</span>Woven strap with a grey bound edge</li>
         <li><span>3</span>Buckle, end folded back</li>
       </ol>
-      <p class="hint"><i></i>Drag to turn it</p>
+      <p class="hint">Drag to turn it</p>
     </div>
   </section>
 
   <section class="tracks" data-s="4">
     <div class="col">
-      <h2>What it tracks.</h2>
+      <h2>What it tracks</h2>
       <ol>
         <li>Heart health</li>
         <li>Sleep insights</li>
@@ -241,7 +242,6 @@ main, header { transition: opacity .25s; }
 import { createScene } from './scroll3d.js?v=b3c291c9c3'
 
 const canvas = document.getElementById('gl')
-const stage = document.querySelector('.stage')
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
 const anchors = [...document.querySelectorAll('[data-s]')]
 const steps = [...document.querySelectorAll('.step')]
@@ -334,7 +334,7 @@ function place(S) {
   }
 }
 
-let shown = 0, drawn = -1, lastCx = '', last = performance.now()
+let shown = 0, drawn = -1, last = performance.now()
 let spotW = null // label widths, read once so the frame loop never forces layout
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now
@@ -353,8 +353,7 @@ function frame(now) {
   if (shown !== drawn) { // the page itself only changes when the story moves
     drawn = shown
     captions(shown)
-    const cx = shown < 2 ? '66%' : shown < 3 ? '34%' : shown < 4 ? '50%' : '30%'
-    if (cx !== lastCx) { lastCx = cx; stage.style.setProperty('--cx', cx) }
+    root.classList.toggle('dark', shown > 1.95 && shown < 2.9) // lights off for the light section
     root.classList.toggle('past-model', shown > 4.05) // the feature list covers the model: no Turn it there
   }
   if (view) { view.render(shown, reduce ? 0 : now / 1000); place(shown) }
