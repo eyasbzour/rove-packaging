@@ -7,7 +7,7 @@
 //   bottom, back through the buckle, folds over and ends as the tail on the outside.
 // The pod is rigid, curved with the wrist, and fixed in the band's frame.
 import {
-  Group, Mesh, Matrix4, Vector2, Vector3, Shape, Path, BufferGeometry, Float32BufferAttribute,
+  Group, Mesh, Matrix4, Vector2, Vector3, Shape, BufferGeometry, Float32BufferAttribute,
   ExtrudeGeometry, ShapeGeometry, CylinderGeometry, CircleGeometry, MeshStandardMaterial,
   MeshPhysicalMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, RepeatWrapping,
 } from 'three'
@@ -436,13 +436,29 @@ export async function buildBand(aniso = 8) {
     podPart(at, IN0, IN1, 0.5, () => railSec(-1), [mFrame, mLipIn]),
     podPart(at, IN0, IN1, 0.5, () => roundBox(BOT, -T / 2 - 0.06, -OPEN - 0.1, OPEN + 0.1, 0.01, 0.01, 1), mFrame),
   )
-  // engraved R on the wide bar, upright when the pod stands with the wide bar at the bottom
-  const R = new Shape()
-  R.moveTo(0, 0).lineTo(1.45, 0).lineTo(1.45, 4.2).lineTo(3.0, 4.2).lineTo(5.15, 0).lineTo(6.9, 0).lineTo(4.65, 4.45)
-  R.quadraticCurveTo(6.45, 5.2, 6.45, 7.15).quadraticCurveTo(6.45, 10, 3.6, 10).lineTo(0, 10).lineTo(0, 0)
-  R.holes.push(new Path().moveTo(1.45, 5.6).lineTo(3.55, 5.6).quadraticCurveTo(4.95, 5.6, 4.95, 7.1).quadraticCurveTo(4.95, 8.6, 3.55, 8.6).lineTo(1.45, 8.6).lineTo(1.45, 5.6))
-  const rGeo = new ShapeGeometry(R, 8)
-  rGeo.translate(-3.45, -5, 0); rGeo.scale(0.34, 0.34, 1)
+  // the logo R on the wide bar, upright when the pod stands with the wide bar at the bottom: the wordmark's R
+  // (boxart.js wordmark: top bar with a cut start, wide bowl, middle bar, slanted stem, long leg, cut flat at the
+  // baseline y 228), drawn in the wordmark's units with y flipped up, then 0.021 mm a unit
+  const strokeQuad = (x0, y0, x1, y1, w) => {
+    const l = Math.hypot(x1 - x0, y1 - y0), nx = (-(y1 - y0) / l) * w / 2, ny = ((x1 - x0) / l) * w / 2
+    return [[x0 + nx, y0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, y0 - ny]]
+  }
+  const toBaseline = (pts) => { // the part of a convex piece above the baseline
+    const out = []
+    pts.forEach((a, i) => {
+      const b = pts[(i + 1) % pts.length]
+      if (a[1] <= 228) out.push(a)
+      if ((a[1] <= 228) !== (b[1] <= 228)) out.push([a[0] + ((b[0] - a[0]) * (228 - a[1])) / (b[1] - a[1]), 228])
+    })
+    return out
+  }
+  const bowl = []
+  for (let k = 0; k <= 16; k++) { const a = -Math.PI / 2 + (Math.PI * k) / 16; bowl.push([266 + 93 * Math.cos(a), 100 + 55 * Math.sin(a)]) }
+  for (let k = 16; k >= 0; k--) { const a = -Math.PI / 2 + (Math.PI * k) / 16; bowl.push([266 + 59 * Math.cos(a), 100 + 21 * Math.sin(a)]) }
+  const rPieces = [[[62, 45], [270, 45], [270, 79], [86, 79]], bowl, [[118, 121], [266, 121], [266, 155], [118, 155]],
+    toBaseline(strokeQuad(132, 128, 40, 250, 38)), toBaseline(strokeQuad(228, 132, 384, 248, 38))]
+  const rGeo = new ShapeGeometry(rPieces.map((p) => new Shape(p.map(([x, y]) => new Vector2(x, -y)))), 8)
+  rGeo.translate(-200, 136.5, 0); rGeo.scale(0.021, 0.021, 1)
   // laid onto the bar's face, following the pod's curve so no part sinks in, centred on the flat part (the bar
   // rounds off toward U1); upright with the narrow bar above
   const rp = rGeo.attributes.position, rn = rGeo.attributes.normal
