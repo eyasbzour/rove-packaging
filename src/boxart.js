@@ -1,6 +1,6 @@
 // The box art, redrawn as vectors so it stays sharp at any zoom. Layouts are measured from the printed
 // artwork: the lid top and the tray top in a 720-unit square, the base in 319 x 282, the lid sides in 272 x 82.
-// Only the QR code stays a picture (it is copied from the print, pixel for pixel).
+// The QR code is the one image: assets/qr.svg (rove.co.il with the logo R, from rove-work/tools/qr_rove.py).
 
 const INK = '#ececec', DIM = '#8d8d8d'
 const FONT = 'Archivo, system-ui, sans-serif'
@@ -226,30 +226,21 @@ function back(S, qr) {
     icon(ctx, name, x, y, 21, 0.08)
     ctx.fillStyle = INK; ctx.fillText(a, x, y + 21); ctx.fillText(b, x, y + 31)
   })
-  if (qr) { ctx.imageSmoothingEnabled = false; ctx.drawImage(qr, 27, 180, 70, 67) }
+  ctx.fillStyle = '#f0f0f0'; ctx.beginPath(); ctx.roundRect(27, 180, 70, 67, 3); ctx.fill()
+  if (qr) ctx.drawImage(qr, 28.5, 180, 67, 67)
   ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = 0.8
   ctx.beginPath(); ctx.roundRect(133, 181, 173, 28, 14); ctx.roundRect(133, 218, 173, 28, 14); ctx.stroke()
   icon(ctx, 'whatsapp', 153, 195, 21, 0.09); icon(ctx, 'globe', 150, 232, 18, 0.075)
   ctx.fillStyle = INK; ctx.font = `600 14.5px ${FONT}`; ctx.fillText('+1 213 951 1902', 233, 195.5, 124)
-  ctx.font = `500 14px ${FONT}`; ctx.fillText('rovegroup.co', 236, 232, 124)
+  ctx.font = `500 14px ${FONT}`; ctx.fillText('rove.co.il', 236, 232, 124)
   icon(ctx, 'ce', 114, 267, 20, 0.1); icon(ctx, 'fc', 149, 267, 20, 0.1); icon(ctx, 'recycle', 178, 267, 20, 0.11); icon(ctx, 'bin', 217, 267, 18, 0.08)
-  return c
-}
-
-// the QR from the printed base, snapped to black and white so it scales with hard edges
-async function qrCode(url) {
-  const img = new Image(); img.src = url; await img.decode()
-  const c = canvas(70, 67), ctx = c.getContext('2d')
-  ctx.drawImage(img, 27, 180, 70, 67, 0, 0, 70, 67)
-  const d = ctx.getImageData(0, 0, 70, 67)
-  for (let i = 0; i < d.data.length; i += 4) { const v = d.data[i] + d.data[i + 1] + d.data[i + 2] > 380 ? 240 : 10; d.data[i] = d.data[i + 1] = d.data[i + 2] = v }
-  ctx.putImageData(d, 0, 0)
   return c
 }
 
 // size: canvas edge in px; shot: a picture of the band for the lid; hole: the tray's cut-out in the 720 square
 export async function boxArt({ size, shot, hole }) {
   await Promise.all(['400', '500', '600'].map((w) => document.fonts.load(`${w} 20px Archivo`).catch(() => {})))
-  const qr = await qrCode('assets/back.png').catch(() => null)
-  return { front: front(size, shot), inside: inside(size, hole), side: side(size), back: back(size, qr) }
+  const qr = new Image(); qr.src = 'assets/qr.svg'
+  await qr.decode().catch(() => {})
+  return { front: front(size, shot), inside: inside(size, hole), side: side(size), back: back(size, qr.naturalWidth ? qr : null) }
 }
