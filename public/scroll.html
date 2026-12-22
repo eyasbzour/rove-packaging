@@ -6,7 +6,16 @@
 <meta name="theme-color" content="#dfe2e6">
 <title>ROVE · Own your health</title>
 <meta name="description" content="ROVE is a health band with no screen. It tracks heart, sleep, activity, mood, blood oxygen and breathing.">
-<link rel="icon" href="data:,">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ROVE · Own your health">
+<meta property="og:description" content="ROVE is a health band with no screen. It tracks heart, sleep, activity, mood, blood oxygen and breathing.">
+<meta property="og:url" content="https://eyasbzour.github.io/rove-packaging/public/scroll.html">
+<meta property="og:image" content="https://eyasbzour.github.io/rove-packaging/public/assets/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
@@ -24,6 +33,7 @@
   --green: oklch(46% 0.13 152); /* the LED's green, dark enough to read on silver */
   transition: --bg .7s cubic-bezier(.22,1,.36,1), --ink .7s cubic-bezier(.22,1,.36,1), --mute .7s cubic-bezier(.22,1,.36,1), --line .7s cubic-bezier(.22,1,.36,1), --green .7s cubic-bezier(.22,1,.36,1);
   --led: oklch(87% 0.2 152);
+  --narrow: 0; /* 1 in the stacked layout, model above and words below; the script reads it */
   --pad: clamp(20px, 6vw, 112px);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -33,23 +43,29 @@ a { color: inherit; }
 ::selection { background: var(--ink); color: var(--bg); }
 
 /* the stage sits behind everything; sections scroll over it */
-.stage { position: fixed; inset: 0; z-index: 0; background: var(--bg); }
+/* 100vh, not inset 0: on phones it stays one size while the address bar slides, so the canvas never has to be rebuilt mid-scroll */
+.stage { position: fixed; inset: 0 0 auto 0; height: 100vh; z-index: 0; background: var(--bg); }
 /* lights off: one spot from above on the band (drawn under the canvas) */
 .stage::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .7s cubic-bezier(.22,1,.36,1);
   background: radial-gradient(ellipse 22% 80% at 42% -8%, oklch(48% 0.006 255 / 0.8), oklch(28% 0.006 255 / 0.35) 55%, transparent 100%); }
 .dark .stage::before { opacity: 1; }
-#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
-.stage .fallback { display: none; position: absolute; inset: 0; margin: auto; width: min(80vw, 520px); height: auto; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; opacity: 0; transition: opacity .6s cubic-bezier(.22,1,.36,1); }
+.ready #gl { opacity: 1; }
+.covered #gl { opacity: 0; } /* phones: the feature list lies over the model */
+.stage .fallback { display: none; position: absolute; inset: 0 var(--pad) 0 auto; margin: auto 0; width: min(38vw, 520px); height: auto; }
 :root.dark { --bg: oklch(13% 0.006 255); --ink: oklch(95% 0.004 255); --mute: oklch(70% 0.008 255); --line: oklch(95% 0.004 255 / 0.14); --green: var(--led); }
 .nogl .stage .fallback { display: block; }
 
 header { position: fixed; z-index: 20; inset: 0 0 auto 0; display: flex; justify-content: space-between; align-items: center;
   padding: max(18px, env(safe-area-inset-top)) var(--pad) 18px; }
+/* what passes under the header fades out before it reaches the words */
+header::before { content: ''; position: absolute; z-index: -1; inset: 0 0 -24px; pointer-events: none; background: linear-gradient(var(--bg) 55%, transparent); transition: opacity .7s cubic-bezier(.22,1,.36,1); }
+.dark header::before { opacity: 0; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .mark { font-size: 16px; font-weight: 650; font-stretch: 125%; letter-spacing: 0.22em; text-decoration: none; }
 .pill { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 20px; border-radius: 999px;
   border: 1px solid var(--line); font-size: 16px; text-decoration: none; transition: border-color .2s, background-color .2s; }
 .pill .short { display: none; }
-.pill:focus-visible { border-color: var(--ink); outline: none; }
 .pill:active { transform: scale(.97); }
 /* touch fakes a hover that sticks after the tap: hover styles only for real pointers */
 @media (hover: hover) and (pointer: fine) { .pill:hover { border-color: var(--ink); } .cta:hover { background: color-mix(in oklch, var(--ink) 80%, var(--bg)); } }
@@ -59,19 +75,19 @@ main { position: relative; z-index: 1; cursor: grab; touch-action: pan-y pinch-z
 main :is(a, p, h1, h2, li) { cursor: auto; }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; }
 section { position: relative; padding: 0 var(--pad); }
-h1, h2 { font-weight: 640; font-stretch: 118%; letter-spacing: -0.02em; line-height: 0.98; }
+h1, h2 { font-weight: 640; font-stretch: 118%; letter-spacing: -0.02em; line-height: 0.98; text-wrap: balance; }
+p { text-wrap: pretty; }
 .lede { color: var(--mute); max-width: 36ch; }
 
 /* hero */
 .hero { height: 100vh; height: 100svh; }
 .hero .in { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-content: center; gap: 28px; max-width: 640px; }
 .hero h1 { font-size: clamp(56px, 7.8vw, 128px); font-stretch: 125%; }
-.hero h1 span { display: block; }
-.hero .lede { font-size: clamp(17px, 1.4vw, 20px); }
+.hero h1 span { display: block; white-space: nowrap; }
+.hero .lede { font-size: clamp(17px, 1.4vw, 20px); max-width: min(36ch, 32vw); }
 .cta { display: inline-flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 26px; border-radius: 999px;
   background: var(--ink); color: var(--bg); font-weight: 600; text-decoration: none; justify-self: start;
   transition: transform .2s cubic-bezier(.22,1,.36,1), background-color .2s; }
-.cta:focus-visible { background: color-mix(in oklch, var(--ink) 80%, var(--bg)); outline: none; }
 .cta:active { transform: scale(.97); }
 .hint { display: flex; align-items: center; gap: 12px; color: var(--mute); font-size: 13px; }
 
@@ -87,25 +103,29 @@ h1, h2 { font-weight: 640; font-stretch: 118%; letter-spacing: -0.02em; line-hei
 .meter i::after { content: ''; display: block; height: 100%; background: var(--ink); transform: scaleX(var(--f, 0)); transform-origin: left; }
 
 /* the light */
-.light { height: 170vh; display: grid; align-items: center; justify-items: end; }
-.light .in { position: sticky; top: 0; height: 100vh; display: grid; align-content: center; justify-items: start; max-width: 520px; }
+.light { height: 210vh; display: grid; align-items: center; justify-items: end; }
+.light .in { position: sticky; top: 0; height: 100vh; display: grid; align-content: center; justify-items: start; max-width: 640px; }
 .light h2 { font-size: clamp(44px, 6.4vw, 104px); }
 .light h2 em { font-style: normal; color: var(--green); }
 .light p { margin-top: 24px; }
 
 /* detail: drag to turn, labels follow the model */
-.detail { height: 240vh; }
+.detail { height: 280vh; }
 .detail .in { position: sticky; top: 0; height: 100vh; height: 100svh; padding-top: 120px; pointer-events: none; }
 .detail h2 { font-size: clamp(40px, 5vw, 80px); }
 .detail .hint { margin-top: 18px; }
 .spots { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .4s; }
 .spots.on { opacity: 1; }
-.spot { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 10px; font-size: 13px; white-space: nowrap; will-change: transform; }
+.spot { position: absolute; left: 0; top: 0; display: flex; align-items: center; font-size: 13px; white-space: nowrap; will-change: transform; transition: opacity .3s; }
+.spot.away { opacity: 0; } /* its part has turned out of sight */
 .spot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ink); box-shadow: 0 0 0 5px color-mix(in oklch, var(--bg) 50%, transparent); flex: none; }
-.spot span { padding: 6px 12px; border-radius: 999px; background: color-mix(in oklch, var(--bg) 78%, transparent); border: 1px solid var(--line); }
+.spot::after { content: ''; width: clamp(48px, 9vw, 130px); height: 1.5px; background: var(--mute); flex: none; }
+.spot span { order: 1; padding: 6px 12px; border-radius: 999px; background: color-mix(in oklch, var(--bg) 78%, transparent); border: 1px solid var(--line); }
 .spot.left { flex-direction: row-reverse; translate: -100% 0; }
-.keys { display: none; list-style: none; margin-top: 18px; gap: 6px; color: var(--mute); font-size: 16px; }
-.keys li span { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 10px; border: 1.5px solid var(--ink); border-radius: 50%; color: var(--ink); font-size: 13px; font-weight: 600; }
+/* the numbers' key: seen on phones, where the labels have no room; read out everywhere */
+.keys { position: absolute; clip-path: inset(50%); list-style: none; margin-top: 18px; gap: 6px; color: var(--mute); font-size: 16px; }
+.keys li { display: grid; grid-template-columns: 32px 1fr; }
+.keys li span { display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--ink); border-radius: 50%; color: var(--ink); font-size: 13px; font-weight: 600; }
 
 /* what it tracks */
 .tracks { padding-top: 22vh; padding-bottom: 18vh; display: grid; justify-items: end; }
@@ -120,43 +140,65 @@ h1, h2 { font-weight: 640; font-stretch: 118%; letter-spacing: -0.02em; line-hei
 footer { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap;
   padding: 28px var(--pad) max(28px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; background: var(--bg); }
 
-/* phones: the scene takes the top, words sit below on a scrim */
-@media (max-width: 760px) {
+/* phones and upright tablets: the scene takes the top, words sit below on a scrim */
+@media (max-width: 760px), (max-width: 1100px) and (orientation: portrait) {
+  :root { --narrow: 1; }
+  .light .in { height: 100svh; }
   .hero .in, .light .in, .detail .in { align-content: end; padding-bottom: max(28px, env(safe-area-inset-bottom)); }
   .hero .in { gap: 18px; }
   .hero h1 { font-size: clamp(40px, 12vw, 60px); }
-  .hero .lede { font-size: 16px; }
+  .hero .lede { font-size: 16px; max-width: 36ch; }
   .light h2, .detail h2 { font-size: clamp(36px, 11vw, 52px); }
   /* the model owns the top of the screen; all copy sits on this panel below it */
   .stage::before { background: radial-gradient(ellipse 58% 48% at 52% -6%, oklch(48% 0.006 255 / 0.8), oklch(28% 0.006 255 / 0.35) 55%, transparent 100%); }
-  .stage::after { content: ''; position: absolute; inset: auto 0 0 0; height: 46%; pointer-events: none;
+  .stage::after { content: ''; position: absolute; inset: 54svh 0 0 0; pointer-events: none;
     background: linear-gradient(transparent, var(--bg) 64px); transition: opacity .3s; }
   .step { top: auto; bottom: max(64px, env(safe-area-inset-bottom)); transform: translateY(16px); max-width: none; right: 0; }
   .meter { bottom: max(28px, env(safe-area-inset-bottom)); }
   @media (max-height: 720px) { .hero .hint { display: none; } }
   .light { justify-items: start; }
-  .tracks { justify-items: stretch; padding-top: 70vh; }
+  .tracks { justify-items: stretch; padding-top: 70vh; padding-bottom: 8vh; }
   .tracks .col { position: relative; }
   .tracks .col::before { content: ''; position: absolute; z-index: -1; inset: -60px calc(-1 * var(--pad)) 0; background: linear-gradient(transparent, var(--bg) 120px); }
+  .stage .fallback { inset: 88px 0 auto; margin: 0 auto; width: min(76vw, 38svh); }
   .pill .label { display: none; }
   .pill .short { display: inline; } /* a bare dot in a circle told no one what it was */
-  .spot span { display: none; }
+  .spot span, .spot::after { display: none; }
   .spot::before { content: attr(data-n); width: 22px; height: 22px; display: grid; place-items: center; font-size: 13px; font-weight: 600; background: color-mix(in oklch, var(--bg) 80%, transparent); }
-  .keys { display: grid; }
+  .keys { position: static; clip-path: none; display: grid; }
   .pill { padding: 0 16px; }
+}
+/* phones on their side */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hero .in { gap: 16px; padding-top: 64px; }
+  .hero h1, .light h2, .detail h2 { font-size: 40px; }
+  .hero .lede { font-size: 15px; line-height: 1.45; }
+  .hero .hint, .detail .hint { display: none; }
+  .detail .in { padding-top: calc(100svh - 76px); } /* low, out of the labels' way */
+  .meter { bottom: 20px; }
 }
 /* explore: on touch screens the model opens full screen to turn freely, so drags never fight the page scroll */
 .turn, .done { position: fixed; z-index: 45; display: none; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px; border-radius: 999px;
   border: 1px solid var(--line); background: color-mix(in oklch, var(--bg) 72%, transparent); color: var(--ink); font: 600 16px Archivo, system-ui, sans-serif; }
 .turn svg { width: 18px; height: 18px; }
 @media (pointer: coarse) {
-  .turn { display: inline-flex; right: var(--pad); top: calc(54svh - 64px); transition: opacity .25s; }
+  .turn { display: inline-flex; right: var(--pad); bottom: max(28px, env(safe-area-inset-bottom)); transition: opacity .25s, visibility .25s; }
 }
-.past-model .turn, .nogl .turn { opacity: 0; pointer-events: none; }
+@media (max-width: 760px), (max-width: 1100px) and (orientation: portrait) {
+  .turn { bottom: auto; top: calc(54svh - 64px); }
+}
+/* the smallest phones: the headline needs the button's place */
+@media (max-width: 760px) and (max-height: 620px) {
+  .hero .lede { line-height: 1.4; }
+  .step h2 { font-size: 30px; }
+  .turn { top: calc(54svh - 112px); }
+}
+html:not(.ready) .turn, .past-model .turn { opacity: 0; visibility: hidden; }
 .exploring .stage { z-index: 40; }
 .exploring #gl { touch-action: none; }
-.exploring .stage::after, .exploring .turn, .exploring .spots { opacity: 0; pointer-events: none; }
-.exploring main, .exploring header { opacity: 0; pointer-events: none; transition: opacity .25s; }
+.exploring .stage::after, .exploring .turn, .exploring .spots { opacity: 0; }
+.exploring .turn { visibility: hidden; }
+.exploring main, .exploring header { opacity: 0; }
 .exploring .done { display: inline-flex; right: var(--pad); top: max(18px, env(safe-area-inset-top)); }
 .explore-hint { position: fixed; z-index: 45; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); text-align: center; color: var(--mute); font-size: 13px; display: none; }
 .exploring .explore-hint { display: block; }
@@ -169,7 +211,7 @@ main, header { transition: opacity .25s; }
 <body>
 <div class="stage" aria-hidden="true">
   <canvas id="gl"></canvas>
-  <img class="fallback" src="assets/front.jpg" alt="">
+  <img class="fallback" src="assets/front.jpg" alt="" loading="lazy">
 </div>
 
 <header>
@@ -249,9 +291,8 @@ main, header { transition: opacity .25s; }
 </footer>
 
 <script type="module">
-import { createScene } from './scroll3d.js?v=a2a94e712b'
-
-const canvas = document.getElementById('gl')
+const root = document.documentElement
+const canvas = document.getElementById('gl'), stage = document.querySelector('.stage'), hero = document.querySelector('.hero')
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
 const anchors = [...document.querySelectorAll('[data-s]')]
 const steps = [...document.querySelectorAll('.step')]
@@ -260,24 +301,33 @@ const meter = document.querySelector('.meter')
 const spots = document.querySelector('.spots')
 const spotEls = [...document.querySelectorAll('.spot')]
 
+// the page works from the start; the model fades in when it is ready, or a picture of the box stands in if it can't run
 let view = null
-try { view = await createScene(canvas, { reduce }) }
-catch (e) { document.documentElement.classList.add('nogl'); console.warn(e) }
+async function load() {
+  try {
+    const { createScene } = await import('./scroll3d.js?v=7d86cf8b1f')
+    view = await createScene(canvas, { reduce })
+    size()
+    root.classList.add('ready')
+  } catch (e) { view = null; root.classList.add('nogl'); console.warn(e) }
+}
 
 // story position S from scroll: anchor i starts at S = i
-let tops = []
+let tops = [], pinned = []
 const unbox = document.querySelector('.unbox')
 const measure = () => {
   tops = [...anchors.map((a) => a.getBoundingClientRect().top + scrollY), document.documentElement.scrollHeight - innerHeight]
   tops[2] = unbox.getBoundingClientRect().bottom + scrollY - innerHeight // the unboxing ends where its captions stop being pinned
+  pinned = [...document.querySelectorAll('.hero, .light, .detail')].map((el) => { const y = el.getBoundingClientRect().bottom + scrollY - el.firstElementChild.offsetHeight; return { el: el.firstElementChild, from: storyAt(y + innerHeight * 0.05), to: storyAt(y + innerHeight * 0.35) } })
 }
 function storyAt(y) {
   for (let i = 0; i < tops.length - 1; i++) if (y < tops[i + 1]) return i + Math.max(0, (y - tops[i]) / (tops[i + 1] - tops[i]))
   return tops.length - 1
 }
 
-// captions for the unboxing
+// captions for the unboxing, and the pinned words of the other sections: once let go they fade before they cross the model
 function captions(S) {
+  for (const p of pinned) p.el.style.opacity = Math.min(1, Math.max(0, 1 - (S - p.from) / (p.to - p.from)))
   const u = S - 1
   // the meter belongs to the pinned panel: shown only while it is pinned, so it never rides up the screen with it
   meter.style.opacity = Math.min(1, Math.max(0, u / 0.03), Math.max(0, (1 - u) / 0.04))
@@ -286,7 +336,7 @@ function captions(S) {
     const fin = Math.min(1, Math.max(0, (u - a) / 0.05)), fout = Math.min(1, Math.max(0, ((i === steps.length - 1 ? 1.1 : b) - u) / (i === steps.length - 1 ? 0.1 : 0.05))) // the last fades as the next section arrives
     const o = Math.min(fin, fout)
     el.style.opacity = o
-    el.style.transform = `translateY(calc(${innerWidth <= 760 ? '0px' : '-50%'} + ${(1 - fin) * 16 - (1 - fout) * 16}px))`
+    el.style.transform = `translateY(calc(${narrow ? '0px' : '-50%'} + ${(1 - fin) * 16 - (1 - fout) * 16}px))`
     bars[i].style.setProperty('--f', Math.min(1, Math.max(0, (u - a) / (b - a))))
   })
 }
@@ -297,7 +347,6 @@ function captions(S) {
 const drag = { on: false, x: 0, y: 0, t: 0 }
 const vel = { yaw: 0, pitch: 0 }
 let exploring = false
-const root = document.documentElement
 addEventListener('pointerdown', (e) => {
   if (e.button > 0 || e.target.closest('a, button, p, h1, h2, li, header')) return
   drag.on = true; drag.x = e.clientX; drag.y = e.clientY; drag.t = e.timeStamp; vel.yaw = vel.pitch = 0
@@ -323,6 +372,7 @@ const setExplore = (on) => {
   // leaving: take the nearest way home, however many turns the glide added
   if (!on) { view.drag.yaw = ((view.drag.yaw % 360) + 540) % 360 - 180; vel.yaw = vel.pitch = 0 }
   exploring = on; root.classList.toggle('exploring', on); view.setExplore(on)
+  for (const el of document.querySelectorAll('header, main, footer')) el.inert = on // out of the tab order while hidden
   document.querySelector(on ? '.done' : '.turn').focus()
 }
 document.querySelector('.turn').addEventListener('click', () => setExplore(true))
@@ -330,7 +380,7 @@ document.querySelector('.done').addEventListener('click', () => setExplore(false
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && exploring) setExplore(false) })
 
 function place(S) {
-  const show = S > 3.12 && S < 3.92
+  const show = S > 3.04 && S < 3.74
   spots.classList.toggle('on', show)
   if (!show || !view) return
   spotW ??= new Map(spotEls.map((el) => [el, el.offsetWidth]))
@@ -340,11 +390,13 @@ function place(S) {
     const pref = el.dataset.side === 'left', fits = pref ? x - w > 12 : x + w < innerWidth - 12
     const left = fits ? pref : x > innerWidth / 2
     el.classList.toggle('left', left)
+    el.classList.toggle('away', !p.facing)
     el.style.transform = `translate(${x.toFixed(1)}px, ${p.y.toFixed(1)}px) translateY(-50%)`
   }
 }
 
 let shown = 0, drawn = -1, last = performance.now()
+let narrow = false, fitted = '', posed = null
 let spotW = null // label widths, read once so the frame loop never forces layout
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now
@@ -366,15 +418,26 @@ function frame(now) {
     root.classList.toggle('dark', shown > 1.95 && shown < 2.9) // lights off for the light section
     root.classList.toggle('past-model', shown > 4.05) // the feature list covers the model: no Turn it there
   }
-  if (view) { view.render(shown, reduce ? 0 : now / 1000); place(shown) }
+  const covered = narrow && shown > 4.5 && !exploring
+  root.classList.toggle('covered', covered)
+  if (view && !covered) {
+    const pose = reduce ? [shown, view.drag.yaw, view.drag.pitch, exploring, fitted].join() : now // reduced motion: nothing moves by itself, so draw only what changed
+    if (pose !== posed) { posed = pose; view.render(shown, reduce ? 0 : now / 1000, dt); place(shown) }
+  }
   requestAnimationFrame(frame)
 }
-const size = () => { view?.resize(innerWidth, innerHeight); measure(); spotW = null; drawn = -1 }
+const size = () => {
+  narrow = getComputedStyle(root).getPropertyValue('--narrow').trim() === '1'; measure(); spotW = null; drawn = -1
+  const box = [stage.clientWidth, stage.clientHeight, hero.clientHeight, narrow] // hero: the height left when a phone's address bar shows
+  if (view && fitted !== box.join()) { fitted = box.join(); view.resize(...box) }
+}
 addEventListener('resize', size)
+canvas.addEventListener('webglcontextrestored', () => { posed = null })
 new ResizeObserver(measure).observe(document.body)
 size()
 shown = storyAt(scrollY)
 requestAnimationFrame(frame)
+load()
 </script>
 </body>
 </html>

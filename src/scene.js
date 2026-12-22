@@ -5,7 +5,7 @@
 // compartment underneath, the pod meets it, the strap threads through and curls shut.
 // Units are millimetres. The box art is the original artwork.
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Vector3, Quaternion, Matrix4, Euler,
+  WebGLRenderer, WebGLRenderTarget, Scene, PerspectiveCamera, Group, Mesh, Vector3, Quaternion, Matrix4, Euler,
   BoxGeometry, Box3, PlaneGeometry, ShapeGeometry, Shape, Path, MeshStandardMaterial, ShadowMaterial,
   MeshBasicMaterial, DirectionalLight, HemisphereLight, PMREMGenerator, CanvasTexture,
   SRGBColorSpace, ACESFilmicToneMapping, PCFShadowMap, BackSide, DoubleSide, MathUtils,
@@ -37,10 +37,25 @@ export async function createScene(canvas, { reduce = false } = {}) {
   renderer.shadowMap.type = PCFShadowMap
 
   const scene = new Scene()
-  const pmrem = new PMREMGenerator(renderer)
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-  scene.environmentIntensity = 0.5
   const camera = new PerspectiveCamera(26, 1, 10, 5000)
+  // Shaders are most of the start-up. compileAsync builds them off the main thread, so the page scrolls meanwhile, and
+  // before they are needed, so nothing stalls when a part first shows.
+  // The room the metal and glass reflect: it is drawn into a texture, so it is compiled for one
+  const room = new RoomEnvironment(), offscreen = new WebGLRenderTarget(1, 1)
+  renderer.setRenderTarget(offscreen)
+  const roomReady = renderer.compileAsync(room, camera)
+  renderer.setRenderTarget(null)
+  await roomReady
+  offscreen.dispose()
+  const reflect = () => {
+    const pmrem = new PMREMGenerator(renderer)
+    scene.environment = pmrem.fromScene(room, 0.04).texture
+    pmrem.dispose()
+  }
+  reflect()
+  // phones take the GPU back from background tabs; three restores all but what was drawn on it
+  canvas.addEventListener('webglcontextrestored', reflect)
+  scene.environmentIntensity = 0.5
 
   scene.add(new HemisphereLight(0xdfe4ea, 0x0c0d0f, 0.35))
   const key = new DirectionalLight(0xffffff, 3.1)
@@ -48,12 +63,11 @@ export async function createScene(canvas, { reduce = false } = {}) {
   key.castShadow = true
   key.shadow.mapSize.set(2048, 2048)
   Object.assign(key.shadow.camera, { left: -300, right: 300, top: 300, bottom: -300, near: 100, far: 1200 })
-  key.shadow.bias = -0.0004; key.shadow.normalBias = 0.6
+  key.shadow.bias = -0.0004; key.shadow.normalBias = 0.6; key.shadow.radius = 5
   scene.add(key, key.target)
   const rim = new DirectionalLight(0xd8e2ff, 1.3); rim.position.set(260, 160, -260); scene.add(rim)
-  const glow = new DirectionalLight(0x3dff95, 0); glow.position.set(60, -40, 140); scene.add(glow) // the light section
 
-  const floor = new Mesh(new PlaneGeometry(1400, 1400), new ShadowMaterial({ opacity: 0.45 }))
+  const floor = new Mesh(new PlaneGeometry(1400, 1400), new ShadowMaterial({ opacity: 0.32 }))
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true
   scene.add(floor)
 
@@ -64,7 +78,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
 
   // ---- box art, drawn as vectors (src/boxart.js)
   const hole = [((CUT.x - CUT.w / 2) / TRAY.w + 0.5) * 720, (0.5 - (CUT.d / 2 - CUT.z) / TRAY.w) * 720, (CUT.w / TRAY.w) * 720, (CUT.d / TRAY.w) * 720]
-  const drawn = await boxArt({ size: artSize, shot: shootBand(Math.round(artSize * 0.66)), hole })
+  const drawn = await boxArt({ size: artSize, shot: await shootBand(Math.round(artSize * 0.66)), hole })
   const tex = (c) => { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = aniso; return t }
   const [frontTex, sideTex, insideTex, backTex] = [drawn.front, drawn.side, drawn.inside, drawn.back].map(tex)
   const art = (map) => new MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.14, roughness: 0.42, shadowSide: DoubleSide })
@@ -154,31 +168,35 @@ export async function createScene(canvas, { reduce = false } = {}) {
   const drag = { yaw: 0, pitch: 0 }
 
   // a picture of the closed band for the lid, seen the way the print shows it: pod to the left, buckle right
-  function shootBand(px) {
+  async function shootBand(px) {
     const shot = new Scene(), cam = new PerspectiveCamera(24, 1, 10, 1000)
     shot.environment = scene.environment; shot.environmentIntensity = 0.75
     const k = new DirectionalLight(0xffffff, 2.4); k.position.set(-80, 120, 90)
     const r = new DirectionalLight(0xdfe6ff, 1.4); r.position.set(90, 60, -100)
+    // an unseen shadow brings the lights to the stage's own set (two, one with a shadow), so the band's shaders are built once for both
+    k.castShadow = true; k.shadow.intensity = 0; k.shadow.mapSize.set(16, 16)
     shot.add(k, r, new HemisphereLight(0xd0d4da, 0x202226, 0.4), band.group)
     const a = MathUtils.degToRad(150), e = MathUtils.degToRad(20), d = 170
     cam.position.set(-3 + d * Math.cos(e) * Math.cos(a), d * Math.sin(e), d * Math.cos(e) * Math.sin(a)); cam.lookAt(-3, 0, 0)
+    await renderer.compileAsync(shot, cam)
     renderer.setSize(px, px, false); renderer.render(shot, cam)
     const c = document.createElement('canvas'); c.width = c.height = px
     c.getContext('2d').drawImage(renderer.domElement, 0, 0)
-    renderer.clear() // this frame was drawn on the page's own canvas: don't let it show, stretched, before the first real frame
+    k.dispose()
     scene.add(band.group)
     return c
   }
 
   // ---- layout
-  let W = 1, H = 1, narrow = false
-  function resize(w, h) {
-    W = w; H = h; narrow = w <= 760
-    // phones have a third of a desktop's pixels: draw them sharper, or thin edge highlights break into dots
-    renderer.setPixelRatio(Math.min(devicePixelRatio, narrow ? 2 : 1.5))
-    renderer.setSize(w, h, false)
-    camera.aspect = w / h
-    camera.updateProjectionMatrix()
+  // w, h: the canvas. seen: the height sure to be on screen; on phones the address bar covers the rest at times, and
+  // framing by what is always seen keeps the model still when the bar slides. stacked: the page has its words below the model
+  let W = 1, H = 1, SEEN = 1, narrow = false
+  function resize(w, h, seen = h, stacked = w <= 760) {
+    W = w; H = h; SEEN = seen; narrow = stacked
+    // phones have a third of a desktop's pixels: draw them sharper, or thin edge highlights break into dots.
+    // Big screens: at most 5 million pixels, which integrated graphics can still draw smoothly
+    renderer.setDrawingBufferSize(w, h, Math.min(devicePixelRatio, narrow ? 2 : 1.5, Math.max(1, Math.sqrt(5e6 / (w * h)))))
+    camera.aspect = w / seen
   }
 
   const target = new Vector3()
@@ -206,20 +224,19 @@ export async function createScene(canvas, { reduce = false } = {}) {
   // explore: the model alone, centred on the whole screen (phones open it from a button); eased in and out
   let explore = 0, exploreTo = 0
   const setExplore = (on) => { exploreTo = on ? 1 : 0 }
-  function aim(tgt, az, el, dist, offsetX, S) {
-    explore += (exploreTo - explore) * 0.12
+  function aim(tgt, az, el, dist, offsetX, S, dt) {
+    explore += (exploreTo - explore) * (reduce ? 1 : 1 - Math.exp(-7.7 * dt))
     if (Math.abs(exploreTo - explore) < 1e-3) explore = exploreTo
     // phones: the model lives in the top ~55% of the screen; the copy has the bottom to itself
     // phones: the open box needs the room; once it is gone the band is framed closer
-    const story = narrow ? Math.max(1.35, lerp(1.06, 0.86, clamp((S - 1.3) / 0.3)) / camera.aspect) : Math.max(1, 1.2 / camera.aspect)
+    const story = narrow ? Math.max(1.7, lerp(1.06, 0.86, clamp((S - 1.3) / 0.3)) / camera.aspect) : 1 + 1.3 * Math.max(0, 1.6 - camera.aspect) // squarer screens: further back, clear of the words beside it
     const fit = lerp(story, Math.max(1.1, 0.62 / camera.aspect), explore)
     const a = MathUtils.degToRad(az), e = MathUtils.degToRad(el), d = dist * fit
     camera.position.set(tgt.x + d * Math.cos(e) * Math.cos(a), tgt.y + d * Math.sin(e), tgt.z + d * Math.cos(e) * Math.sin(a))
     camera.lookAt(tgt)
     // shift the subject off-centre: sideways on wide screens, upward on phones
-    if (narrow) camera.setViewOffset(W, H, 0, H * 0.2 * (1 - explore), W, H)
-    else camera.setViewOffset(W, H, -W * offsetX * (1 - explore), 0, W, H)
-    camera.updateProjectionMatrix()
+    if (narrow) camera.setViewOffset(W, SEEN, 0, SEEN * 0.2 * (1 - explore), W, H)
+    else camera.setViewOffset(W, SEEN, -W * offsetX * (1 - explore), 0, W, H)
   }
 
   // camera keys: [S, target, az, el, dist, offsetX]
@@ -237,9 +254,12 @@ export async function createScene(canvas, { reduce = false } = {}) {
     [1.75, podAtPopEnd.clone().lerp(podShow, 0.5), 110, 20, 360, 0.15], // wrap 1.65 to 1.79, pull to 1.87, fold to 1.95
     [1.95, v3(0, 150, 0), 128, 16, 270, 0.15],
     [2.0, v3(0, 150, 0), 128, 16, 260, 0.15],
-    [2.5, v3(-16, 150, 0), 70, 8, 210, -0.16],
-    [3.0, v3(0, 150, 0), 118, 14, 250, -0.15],
-    [3.5, v3(0, 150, 0), 128, 16, 245, 0.0],
+    [2.34, v3(-8, 148, 0), 42, 10, 215, -0.17], // round to the inside of the pod, where the light is
+    [2.75, v3(-8, 148, 0), 36, 12, 210, -0.17],
+    [3.06, v3(0, 150, 0), 46, 12, 245, 0.0], // detail: the sensor side first, then round to the front
+    [3.26, v3(0, 150, 0), 50, 12, 245, 0.0],
+    [3.48, v3(0, 150, 0), 128, 16, 245, 0.0],
+    [3.66, v3(0, 150, 0), 132, 16, 245, 0.0],
     [4.0, v3(0, 150, 0), 140, 18, 280, -0.2],
     [5.0, v3(0, 150, 0), 150, 22, 300, -0.2],
   ]
@@ -249,7 +269,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
     return [lerpV(a[1], b[1], k), lerp(a[2], b[2], k), lerp(a[3], b[3], k), lerp(a[4], b[4], k), lerp(a[5], b[5], k)]
   }
 
-  function render(S, time) {
+  function render(S, time, dt = 1 / 60) {
     const u = clamp(S - 1)                     // unboxing progress
     const lift = out(seg(u, 0, 0.07))
     const away = ease(seg(u, 0.05, 0.14))
@@ -318,17 +338,16 @@ export async function createScene(canvas, { reduce = false } = {}) {
 
     // after the unboxing: the finished band, presented; turned for the light; draggable for detail
     if (S >= 2) {
-      const turn = MathUtils.degToRad(80 * ease(seg(light, 0, 0.5)) * (1 - ease(seg(light, 0.7, 1))))
       const spin = MathUtils.degToRad(18 * rest * Math.sin(time * 0.3))
       const sway = ease(seg(light, 0, 0.3)) * (1 - detail)
-      const q = new Quaternion().setFromEuler(new Euler(0, turn + spin + 0.12 * Math.sin(time * 0.5) * sway, 0))
+      const q = new Quaternion().setFromEuler(new Euler(0, spin + 0.12 * Math.sin(time * 0.5) * sway, 0))
       placeGroup(q, new Vector3(), SHOW.clone().add(v3(0, 2 * Math.sin(time * 0.8) * sway, 0)))
       band.pod.position.set(0, 0, 0); band.pod.quaternion.identity()
     }
     // green light pulses while we look at it
     const pulse = light > 0.15 && light < 0.95 ? 0.55 + 0.45 * Math.max(0, Math.sin(time * 4.2)) : 0.35
-    for (const l of band.led) l.material.color.setRGB(0.17 * pulse, 1.0 * pulse, 0.53 * pulse)
-    glow.intensity = 3 * Math.sin(Math.PI * light)
+    band.led.material.color.setRGB(0.02, 0.35 + 0.6 * pulse, 0.2)
+    band.halo.material.opacity = pulse * 0.9
     box.visible = S < 1.9 && leave < 0.999
     floor.visible = box.visible && sink < 0.01 && leave < 0.01 // shadows only while the box is on the table: under parts floating mid-air they read as grey smudges
 
@@ -338,21 +357,24 @@ export async function createScene(canvas, { reduce = false } = {}) {
 
     const [tg, az, el, dist, off] = camAt(S)
     target.copy(tg)
-    aim(target, az + drag.yaw, clamp(el + drag.pitch, -80, 85), dist, off, S)
+    aim(target, az + drag.yaw, clamp(el + drag.pitch, -80, 85), dist, off, S, dt)
     renderer.render(scene, camera)
   }
 
-  // screen positions of the detail labels
-  const toScreen = (v) => { v.project(camera); return { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H, front: v.z < 1 } }
+  // the detail labels: where each part is on screen, and whether it faces the camera
   function marks() {
     band.group.updateMatrixWorld()
-    const mw = band.group.matrixWorld
-    return {
-      sensor: toScreen(band.marks.sensor.clone().applyMatrix4(mw)),
-      weave: toScreen(band.strapWorld(band.podIndex * band.ds - 70)),
-      buckle: toScreen(band.strapWorld(4)),
+    const out = {}
+    for (const k in band.marks) {
+      const at = band.marks[k].p.clone().applyMatrix4(band.group.matrixWorld), n = band.marks[k].n.clone().transformDirection(band.group.matrixWorld)
+      const facing = n.dot(tmpV.copy(camera.position).sub(at).normalize()) > 0.2
+      at.project(camera)
+      out[k] = { x: (at.x * 0.5 + 0.5) * W, y: (-at.y * 0.5 + 0.5) * H, facing }
     }
+    return out
   }
+
+  await renderer.compileAsync(scene, camera)
 
   return { resize, render, marks, drag, setExplore }
 }
