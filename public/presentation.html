@@ -31,7 +31,7 @@ figcaption .dim { font-family: Plex, monospace; font-size: 12px; color: var(--in
 .row-b .tile { height: 290px; }
 .spec { margin-left: auto; width: 176px; display: grid; gap: 14px; align-content: start; padding-top: 30px; }
 .spec h3 { font-size: 15px; font-weight: 600; }
-.spec dl { display: grid; grid-template-columns: 52px 1fr; row-gap: 8px; font-size: 14px; line-height: 1.35; }
+.spec dl { display: grid; grid-template-columns: 50px 1fr; gap: 8px 10px; font-size: 14px; line-height: 1.35; }
 .spec dt { color: var(--ink-2); }
 .spec dd.num { font-family: Plex, monospace; font-size: 12px; white-space: nowrap; }
 
@@ -54,41 +54,42 @@ figcaption .dim { font-family: Plex, monospace; font-size: 12px; color: var(--in
 <div class="sheet">
   <header>
     <p class="title"><b>ROVE</b><span>Retail box</span></p>
-    <p class="specline"><span>120 × 120 × 35 mm</span><span>Lid and inner tray</span><span>Black, silver foil</span></p>
+    <p class="specline"><span>109.8 × 109.8 × 51 mm</span><span>Lid, base and inner tray</span><span>Black, silver foil</span></p>
   </header>
 
   <section class="row-a">
     <figure>
-      <div class="tile"><img src="assets/hero.webp" alt="The closed box beside the open tray, the pod seated in it"></div>
-      <figcaption>Closed and open <span>Front of the lid, and the pod seated in the tray</span></figcaption>
+      <div class="tile"><img src="assets/hero.webp" alt="The closed box beside the open one, the pod seated in its tray"></div>
+      <figcaption>Closed and open <span>Front of the lid, and the pod in its tray</span></figcaption>
     </figure>
     <figure>
       <div class="tile xstage" id="xstage"></div>
-      <figcaption>Unboxing <span>Lid, band and tray, exploded</span></figcaption>
+      <figcaption>Unboxing <span>Lid, band and base, exploded</span></figcaption>
     </figure>
   </section>
 
   <section class="row-b">
-    <figure><div class="tile" style="width:273px"><img src="assets/front.svg" alt=""></div><figcaption>Front <span>lid</span><em class="dim">120 × 120</em></figcaption></figure>
-    <figure><div class="tile" style="width:270px"><img src="assets/inside.svg" alt=""></div><figcaption>Inside <span>base</span><em class="dim">120 × 120</em></figcaption></figure>
-    <figure><div class="tile" style="width:88px"><img src="assets/side.svg" alt=""></div><figcaption>Side</figcaption></figure>
-    <figure><div class="tile" style="width:328px"><img src="assets/back.svg" alt=""></div><figcaption>Back <em class="dim">120 × 120</em></figcaption></figure>
+    <figure><div class="tile" style="width:290px"><img src="assets/front.svg" alt=""></div><figcaption>Front <span>lid</span><em class="dim">109.8 × 109.8</em></figcaption></figure>
+    <figure><div class="tile" style="width:292px"><img src="assets/inside.svg" alt=""></div><figcaption>Inner tray <em class="dim">100.2 × 99.5</em></figcaption></figure>
+    <figure><div class="tile" style="width:135px"><img src="assets/side.svg" alt=""></div><figcaption>Side <em class="dim">51</em></figcaption></figure>
+    <figure><div class="tile" style="width:290px"><img src="assets/back.svg" alt=""></div><figcaption>Back <span>base</span><em class="dim">104.3 × 104.3</em></figcaption></figure>
     <figure><div class="tile" style="width:240px"><img src="assets/lift.webp" alt=""></div><figcaption>Lid lifts off</figcaption></figure>
-    <figure><div class="tile" style="width:309px"><img src="assets/corner.webp" alt=""></div><figcaption>Corner detail</figcaption></figure>
+    <figure><div class="tile" style="width:281px"><img src="assets/corner.webp" alt=""></div><figcaption>Corner detail</figcaption></figure>
     <div class="spec">
       <h3>Structure</h3>
       <dl>
         <dt>Lid</dt><dd>Outer box</dd>
-        <dt>Base</dt><dd>Inner tray</dd>
-        <dt>Size</dt><dd class="num">120 × 120 × 35 mm</dd>
-        <dt>Order</dt><dd class="num">L × W × H</dd>
+        <dt>Base</dt><dd>Slides into the lid</dd>
+        <dt>Tray</dt><dd>Pod on top, strap underneath</dd>
+        <dt>Cut-out</dt><dd class="num">44.5 × 30 mm</dd>
+        <dt>Size</dt><dd class="num">109.8 × 109.8<br>× 51 mm</dd>
       </dl>
     </div>
   </section>
 </div>
 <script src="explode.js"></script>
 <script>
-explode(document.getElementById('xstage'), { S: 1.3, x: -10, y: 160, lidZ: 300, bandZ: 165 }).then(() => { document.body.dataset.ready = '1' })
+explode(document.getElementById('xstage'), { S: 1.5, x: -10, y: 142, lidZ: 252, bandZ: 143 }).then(() => { document.body.dataset.ready = '1' })
 </script>
 </body>
 </html>

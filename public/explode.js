@@ -1,6 +1,8 @@
 /* An exploded unboxing in CSS 3D, dressed only in the box's own artwork:
-   lid on top (front panel), the band floating, the tray below (inside panel). */
-function explode(stage, { S = 2.2, lidZ = 150, bandZ = 88, trayH = 30, x = 0, y = 0 } = {}) {
+   lid on top (front panel), the band floating, the open base below with the tray in it (inside panel). */
+// mm: the lid's footprint is the ground square; base, tray and rim sit inside it (sizes as BOX in src/boxart.js)
+const LID = 109.8, LID_H = 51, BASE = 104.3, BASE_H = 48.5, TRAY = [100.2, 99.5], WALL = 1.9, RECESS = 5
+function explode(stage, { S = 2.2, lidZ = 150, bandZ = 88, x = 0, y = 0 } = {}) {
   const camera = document.createElement('div')
   camera.className = 'x-camera'
   const ground = document.createElement('div')
@@ -9,6 +11,7 @@ function explode(stage, { S = 2.2, lidZ = 150, bandZ = 88, trayH = 30, x = 0, y 
   camera.appendChild(ground)
   stage.appendChild(camera)
 
+  const mid = LID / 2
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
   function face(parent, { U, V, O, w, h, img, bg, cls = '' }) {
     const el = document.createElement('div')
@@ -37,24 +40,28 @@ function explode(stage, { S = 2.2, lidZ = 150, bandZ = 88, trayH = 30, x = 0, y 
     return out
   }
   const blurPlane = (z, w, d, alpha, blur) => {
-    const el = face(ground, { U: [1, 0, 0], V: [0, 1, 0], O: [60 - w / 2, 60 - d / 2, z], w, h: d, cls: 'x-flat' })
+    const el = face(ground, { U: [1, 0, 0], V: [0, 1, 0], O: [mid - w / 2, mid - d / 2, z], w, h: d, cls: 'x-flat' })
     el.style.background = `radial-gradient(closest-side, rgba(0,0,0,${alpha}), rgba(0,0,0,0))`
     el.style.filter = `blur(${blur}px)`
   }
 
-  // floor shadow, then the tray: black outside, its top is the inside panel
-  blurPlane(0, 160, 160, 0.9, 16)
-  const tray = block(ground, [1.5, 1.5, 0], [117, 117, trayH], {
-    top: { img: 'assets/x-inside.jpg' },
+  // floor shadow, then the base with the tray sunk in it: black outside, the tray's top is the inside panel
+  blurPlane(0, 150, 150, 0.9, 16)
+  const b0 = (LID - BASE) / 2, inner = BASE - 2 * WALL, trayZ = BASE_H - RECESS
+  const tray = block(ground, [b0, b0, 0], [BASE, BASE, BASE_H], {
     south: { bg: 'linear-gradient(#232325, #0b0b0c)' },
     east: { bg: 'linear-gradient(#141416, #060607)' },
   })
-  tray.south.style.boxShadow = 'inset 0 1px 0 #ffffff26'
-  blurPlane(trayH + 0.3, 90, 70, 0.6, 12) // the band's shadow on the tray
+  face(ground, { U: [1, 0, 0], V: [0, 1, 0], O: [mid - TRAY[0] / 2, mid - TRAY[1] / 2, trayZ], w: TRAY[0], h: TRAY[1], img: 'assets/x-inside.jpg' })
+  face(ground, { U: [1, 0, 0], V: [0, 0, -1], O: [b0 + WALL, b0 + WALL, BASE_H], w: inner, h: RECESS, bg: '#101012' }) // the far walls' insides
+  face(ground, { U: [0, -1, 0], V: [0, 0, -1], O: [b0 + WALL, b0 + WALL + inner, BASE_H], w: inner, h: RECESS, bg: '#18181a' })
+  const rim = face(ground, { U: [1, 0, 0], V: [0, 1, 0], O: [b0, b0, BASE_H], w: BASE, h: BASE })
+  rim.style.border = `${WALL * S}px solid #47474c`
+  blurPlane(trayZ + 0.3, 90, 70, 0.6, 12) // the band's shadow on the tray
 
   // the lid, lifted straight up: square over the tray, so the guides meet its corners
   const lid = group(ground, `translate3d(0, 0, ${lidZ * S}px)`)
-  const lidEls = block(lid, [0, 0, 0], [120, 120, 35], {
+  const lidEls = block(lid, [0, 0, 0], [LID, LID, LID_H], {
     top: { img: 'assets/x-front.jpg' },
     south: { img: 'assets/x-side.png' },
     east: { img: 'assets/x-side.png' },
@@ -65,20 +72,21 @@ function explode(stage, { S = 2.2, lidZ = 150, bandZ = 88, trayH = 30, x = 0, y 
   sheen.className = 'x-sheen'
   lidEls.top.appendChild(sheen)
 
-  // dashed guides from the tray's corners to the lid
-  for (const [gx, gy] of [[118.5, 118.5], [1.5, 118.5], [118.5, 1.5]]) {
-    const el = face(ground, { U: [0.64, -0.77, 0], V: [0, 0, -1], O: [gx, gy, lidZ - 2], w: 0.45, h: lidZ - 3 - trayH, cls: 'x-guide' })
+  // dashed guides from the base's corners to the lid
+  const b1 = b0 + BASE
+  for (const [gx, gy] of [[b1, b1], [b0, b1], [b1, b0]]) {
+    face(ground, { U: [0.64, -0.77, 0], V: [0, 0, -1], O: [gx, gy, lidZ - 2], w: 0.45, h: lidZ - 3 - BASE_H, cls: 'x-guide' })
   }
 
   // a marker where the band floats; the band itself is a render of the 3D model (x-* files: exported from src/boxart.js and src/band.js), facing the camera
-  const mark = face(ground, { U: [1, 0, 0], V: [0, 1, 0], O: [60, 60, bandZ], w: 0.1, h: 0.1 })
+  const mark = face(ground, { U: [1, 0, 0], V: [0, 1, 0], O: [mid, mid, bandZ], w: 0.1, h: 0.1 })
   const band = document.createElement('img')
   band.src = 'assets/x-band.webp'
   band.className = 'x-band'
   stage.appendChild(band)
   return new Promise((done) => requestAnimationFrame(() => {
     const s = stage.getBoundingClientRect(), m = mark.getBoundingClientRect()
-    const w = 120 * S * 0.82 // fits between the lifted lid and the tray
+    const w = LID * S * 0.9 // fits between the lifted lid and the tray
     band.style.width = w + 'px'
     band.style.height = w * 376 / 366 + 'px'
     band.style.left = m.left - s.left - w / 2 + 'px'

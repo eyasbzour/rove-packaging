@@ -292,10 +292,10 @@ function haloTexture() { // round falloff on black, for additive light
   x.fillStyle = g; x.fillRect(0, 0, 64, 64)
   return tex(c, 1, true)
 }
-function brushedTexture(aniso) { // streaks along the bar for the anisotropic highlight
+function brushedTexture(aniso) { // streaks for the anisotropic highlight: red and green hold its direction, one all over (where they fall to mid-grey there is none, and the pixel comes out black); blue its strength
   const w = 512, h = 64, c = canvas(w, h), x = c.getContext('2d'), R = rand(11)
-  x.fillStyle = '#808080'; x.fillRect(0, 0, w, h)
-  for (let i = 0; i < 900; i++) { const g = 100 + R() * 70; x.fillStyle = `rgba(${g},${g},${g},0.35)`; x.fillRect(R() * w, R() * h, 40 + R() * 200, 1) }
+  x.fillStyle = '#ffff80'; x.fillRect(0, 0, w, h)
+  for (let i = 0; i < 900; i++) { const g = 100 + R() * 70; x.fillStyle = `rgba(255,255,${g},0.35)`; x.fillRect(R() * w, R() * h, 40 + R() * 200, 1) }
   return tex(c, aniso)
 }
 

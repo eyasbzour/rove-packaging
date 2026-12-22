@@ -139,7 +139,7 @@ p { text-wrap: pretty; }
 .tracks li { display: grid; grid-template-columns: 1.7em 1fr; align-items: center; padding: 20px 0; border-top: 1px solid var(--line);
   font-size: clamp(26px, 3.2vw, 46px); font-weight: 560; font-stretch: 112%; letter-spacing: -0.01em; line-height: 1.1; }
 /* the box's own icons */
-.tracks svg { width: 0.98em; height: 0.98em; overflow: visible; fill: none; stroke: currentColor; stroke-width: 0.045; stroke-linecap: round; stroke-linejoin: round; }
+.tracks svg { width: 0.98em; height: 0.98em; overflow: visible; letter-spacing: 0; fill: none; stroke: currentColor; stroke-width: 0.045; stroke-linecap: round; stroke-linejoin: round; }
 .tracks li:last-child { border-bottom: 1px solid var(--line); }
 .tracks .box { margin-top: 36px; color: var(--mute); max-width: 44ch; }
 
@@ -238,7 +238,7 @@ main, header { transition: opacity .25s; }
   <section class="unbox" data-s="1" aria-label="Unboxing">
     <div class="in">
       <div class="step" data-a="0" data-b="0.12"><b>01</b><h2>Lift the lid</h2><p>The band is packed in two layers.</p></div>
-      <div class="step" data-a="0.12" data-b="0.34"><b>02</b><h2>The pod comes out first</h2><p>It has its own carton. Pull the tab to lift it out.</p></div>
+      <div class="step" data-a="0.12" data-b="0.34"><b>02</b><h2>The pod comes out first</h2><p>It sits in the top tray, and the tray lifts straight out.</p></div>
       <div class="step" data-a="0.34" data-b="0.45"><b>03</b><h2>The strap is underneath</h2><p>It's woven, ribbed on the outside, with soft loop fabric against your skin.</p></div>
       <div class="step" data-a="0.45" data-b="0.62"><b>04</b><h2>Thread it through</h2><p>The strap slides through both end bars of the pod.</p></div>
       <div class="step" data-a="0.62" data-b="1.04"><b>05</b><h2>Close the loop</h2><p>Pull the end through the buckle and fold it back.</p></div>
@@ -269,14 +269,14 @@ main, header { transition: opacity .25s; }
     <div class="col">
       <h2>What it tracks</h2>
       <ol>
-        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0 0.4C-0.3 0.18 -0.5 0 -0.48 -0.17C-0.46 -0.42 -0.12 -0.48 0 -0.24C0.12 -0.48 0.46 -0.42 0.48 -0.17C0.5 0 0.3 0.18 0 0.4"/><path d="M-0.4 0.02L-0.16 0.02L-0.09 -0.16L0.02 0.2L0.1 -0.04L0.16 0.02L0.4 0.02"/></svg>Heart health</li>
-        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0.3951 0.1426A0.42 0.42 0 0 1 -0.328 0.2624A0.42 0.42 0 0 1 -0.0524 -0.4167L-0.0524 -0.4167A0.36 0.36 0 0 0 0.3951 0.1426Z"/></svg>Sleep insights</li>
-        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0.28 -0.38A0.08 0.08 0 0 1 0.12 -0.38A0.08 0.08 0 0 1 0.28 -0.38"/><path d="M0.12 -0.22L-0.04 0.08M0.1 -0.18L0.24 -0.04L0.38 -0.1M0.1 -0.18L-0.1 -0.2L-0.22 -0.06M-0.04 0.08L0.16 0.2L0.12 0.42M-0.04 0.08L-0.18 0.28L-0.42 0.24"/></svg>Activity tracking</li>
-        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0.42 0A0.42 0.42 0 0 1 -0.42 0A0.42 0.42 0 0 1 0.42 0"/><path d="M0.1773 0.1325A0.21 0.21 0 0 1 -0.1773 0.1325"/><path d="M-0.1 -0.1A0.04 0.04 0 0 1 -0.18 -0.1A0.04 0.04 0 0 1 -0.1 -0.1" fill="currentColor" stroke="none"/><path d="M0.18 -0.1A0.04 0.04 0 0 1 0.1 -0.1A0.04 0.04 0 0 1 0.18 -0.1" fill="currentColor" stroke="none"/></svg>Mood tracking</li>
-        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0 -0.46C0.12 -0.26 0.34 -0.06 0.34 0.14L0.34 0.14A0.34 0.34 0 0 1 -0.34 0.14C-0.34 -0.06 -0.12 -0.26 0 -0.46"/><text x="-0.05" y="0.28" font-size="0.26" font-weight="600" text-anchor="middle" fill="currentColor" stroke="none">O</text><text x="0.08" y="0.32" font-size="0.15" font-weight="600" text-anchor="middle" fill="currentColor" stroke="none">2</text></svg>Blood oxygen</li>
-        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0 -0.46L0 -0.06L-0.12 0.06M0 -0.06L0.12 0.06"/><path d="M-0.08 -0.22C-0.3 -0.3 -0.46 0 -0.44 0.3C-0.43 0.44 -0.2 0.44 -0.09 0.34L-0.08 -0.22"/><path d="M0.08 -0.22C0.3 -0.3 0.46 0 0.44 0.3C0.43 0.44 0.2 0.44 0.09 0.34L0.08 -0.22"/></svg>Respiratory rate</li>
+        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0 -0.293C-0.06 -0.35 -0.13 -0.384 -0.21 -0.384C-0.345 -0.384 -0.451 -0.28 -0.451 -0.149C-0.451 -0.07 -0.41 -0.012 -0.348 0.048L0 0.389M0 -0.293C0.06 -0.35 0.13 -0.384 0.21 -0.384C0.345 -0.384 0.451 -0.28 0.451 -0.149C0.451 -0.07 0.41 -0.012 0.348 0.048L0 0.389"/><path d="M-0.365 0.012L-0.216 0.02L-0.12 -0.115L0 0.17L0.125 -0.14L0.216 0.02L0.365 0.012"/></svg>Heart health</li>
+        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0.0003 -0.4193A0.425 0.425 0 0 0 -0.3271 0.2445A0.425 0.425 0 0 0 0.4104 0.182L0.4062 0.1809A0.385 0.385 0 0 1 -0.0017 -0.4253Z"/></svg>Sleep insights</li>
+        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0.218 -0.348A0.084 0.084 0 0 1 0.05 -0.348A0.084 0.084 0 0 1 0.218 -0.348"/><path d="M-0.396 -0.029L-0.2 -0.19L-0.06 -0.211L0.096 -0.067L0.283 -0.046L0.427 -0.152"/><path d="M-0.084 -0.2L-0.17 0.11L-0.147 0.206L-0.33 0.329L-0.42 0.326"/><path d="M0.043 -0.12L-0.053 0.093L0.187 0.23L0.115 0.44"/></svg>Activity tracking</li>
+        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0.422 0A0.422 0.422 0 0 1 -0.422 0A0.422 0.422 0 0 1 0.422 0"/><path d="M0.2055 0.0714A0.221 0.221 0 0 1 -0.2055 0.0714"/><path d="M-0.101 -0.115A0.045 0.045 0 0 1 -0.191 -0.115A0.045 0.045 0 0 1 -0.101 -0.115" fill="currentColor" stroke="none"/><path d="M0.191 -0.115A0.045 0.045 0 0 1 0.101 -0.115A0.045 0.045 0 0 1 0.191 -0.115" fill="currentColor" stroke="none"/></svg>Mood tracking</li>
+        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0 -0.456C0.08 -0.34 0.18 -0.225 0.245 -0.125C0.31 -0.03 0.335 0.045 0.335 0.112L0.335 0.112A0.335 0.335 0 0 1 -0.335 0.112C-0.335 0.045 -0.31 -0.03 -0.245 -0.125C-0.18 -0.225 -0.08 -0.34 0 -0.456Z"/><path d="M0.027 0.1A0.104 0.104 0 0 1 -0.181 0.1A0.104 0.104 0 0 1 0.027 0.1"/><text x="0.158" y="0.29" font-size="0.25" font-weight="600" text-anchor="middle" fill="currentColor" stroke="none">2</text></svg>Blood oxygen</li>
+        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M-0.048 -0.44L-0.048 -0.12L-0.228 0.096"/><path d="M-0.06 0.04L-0.06 0.2C-0.06 0.26 -0.08 0.29 -0.13 0.31L-0.29 0.376C-0.4 0.425 -0.447 0.385 -0.445 0.3C-0.44 0.13 -0.36 -0.08 -0.262 -0.215C-0.2 -0.3 -0.14 -0.3 -0.115 -0.23C-0.1 -0.19 -0.093 -0.15 -0.093 -0.09"/><path d="M0.048 -0.44L0.048 -0.12L0.228 0.096"/><path d="M0.06 0.04L0.06 0.2C0.06 0.26 0.08 0.29 0.13 0.31L0.29 0.376C0.4 0.425 0.447 0.385 0.445 0.3C0.44 0.13 0.36 -0.08 0.262 -0.215C0.2 -0.3 0.14 -0.3 0.115 -0.23C0.1 -0.19 0.093 -0.15 0.093 -0.09"/></svg>Respiratory rate</li>
       </ol>
-      <p class="box">The pod sits in its own carton, with the strap packed underneath.</p>
+      <p class="box">In the box: the pod in its tray, and the strap packed underneath.</p>
     </div>
   </section>
 
@@ -319,7 +319,7 @@ const spotEls = [...document.querySelectorAll('.spot')]
 let view = null
 async function load() {
   try {
-    const { createScene } = await import('./scroll3d.js?v=bcceef6364')
+    const { createScene } = await import('./scroll3d.js?v=47c4c8436b')
     view = await createScene(canvas, { reduce })
     size()
     root.classList.add('ready')

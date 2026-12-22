@@ -1,9 +1,9 @@
 // The ROVE stage: one three.js scene behind the whole landing page, driven by a story position.
 //   S 0..1 hero (closed box)   1..2 unboxing   2..3 the light   3..4 detail   4..5 what it tracks   5..6 the close
 // drag.yaw / drag.pitch (degrees, set by the page) orbit the camera around whatever is on screen
-// Unboxing: lid lifts, the pod's carton is pulled out of the tray, the strap rises from the
+// Unboxing: lid lifts, the tray comes out with the pod in it, the pod leaves the tray, the strap rises from the
 // compartment underneath, the pod meets it, the strap threads through and curls shut.
-// Units are millimetres. The box art is the original artwork.
+// Units are millimetres. The box is the box maker's drawing, its print the box artwork (src/boxart.js).
 import {
   WebGLRenderer, WebGLRenderTarget, Scene, PerspectiveCamera, Group, Mesh, Vector3, Quaternion, Matrix4, Euler,
   BoxGeometry, Box3, CubicBezierCurve3, PlaneGeometry, ShapeGeometry, Shape, Path, MeshStandardMaterial, ShadowMaterial,
@@ -12,11 +12,11 @@ import {
 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { buildBand } from './band.js'
-import { boxArt } from './boxart.js'
+import { boxArt, BOX } from './boxart.js'
 
-const LID = { w: 120, h: 35, wall: 1.6 }
-const TRAY = { w: 116, h: 30 }
-const CUT = { x: 2.0, z: 4.9, w: 61, d: 33.6 } // the cut-out in the tray top, mm (the inside art draws its rim)
+const WALL = 1.9                        // the box's board
+const WELL = { w: 95.9, h: 30 }         // the strap's compartment: its opening, and its rim, which the tray rests on
+const TRAY_H = 13.5                     // the tray: card over 12 mm foam. Its top stays 5 mm under the base's rim
 const CURL_COIL = 1.8, CURL_OPEN = 0.62 // relaxed curl, as it comes out of the box; it keeps this curl while it threads, open enough that the buckle end misses the pod
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
@@ -76,8 +76,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
   const artSize = Math.min(renderer.capabilities.maxTextureSize, innerWidth <= 760 ? 1024 : 2048)
 
   // ---- box art, drawn as vectors (src/boxart.js)
-  const hole = [((CUT.x - CUT.w / 2) / TRAY.w + 0.5) * 720, (0.5 - (CUT.d / 2 - CUT.z) / TRAY.w) * 720, (CUT.w / TRAY.w) * 720, (CUT.d / TRAY.w) * 720]
-  const drawn = await boxArt({ size: artSize, shot: await shootBand(Math.round(artSize * 0.66)), hole })
+  const drawn = await boxArt({ size: artSize, shot: await shootBand(Math.round(artSize * 0.66)) })
   const tex = (c) => { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = aniso; return t }
   const [frontTex, sideTex, insideTex, backTex] = [drawn.front, drawn.side, drawn.inside, drawn.back].map(tex)
   const art = (map) => new MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.14, roughness: 0.42, shadowSide: DoubleSide })
@@ -85,85 +84,72 @@ export async function createScene(canvas, { reduce = false } = {}) {
   const board = new MeshStandardMaterial({ color: 0x131315, roughness: 0.6 })
   const felt = new MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.95, side: BackSide })
   const card = new MeshStandardMaterial({ color: 0x17171a, roughness: 0.7 })
+  const edge = new MeshStandardMaterial({ color: 0x3a3a3e, roughness: 0.45 }) // the base's rim, which catches the light
   // the box parts are open shells: cast from both sides, or only the walls facing away throw a shadow
-  for (const m of [board, felt, card]) m.shadowSide = DoubleSide
+  for (const m of [board, felt, card, edge]) m.shadowSide = DoubleSide
 
-  // ---- box: tray and lid, grouped so the hero can turn them together
+  // ---- box: base, the tray in it and the lid, grouped so the hero can turn them together
   const box = new Group(); scene.add(box)
+  const mesh = (group, geo, mat, x, y, z) => { const m = new Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; group.add(m); return m }
+  const square = (w, d) => new Shape().moveTo(-w / 2, -d / 2).lineTo(w / 2, -d / 2).lineTo(w / 2, d / 2).lineTo(-w / 2, d / 2).lineTo(-w / 2, -d / 2)
+  const frame = (group, w, open, y, mat, up = 1) => { // a flat rim, w outside and open inside
+    const f = square(w, w); f.holes.push(roundedRect(new Path(), 0, 0, open, open, 0.01))
+    mesh(group, new ShapeGeometry(f), mat, 0, y, 0).rotation.x = -up * Math.PI / 2
+  }
+  const shell = (group, w, h, d, y, floor = felt) => mesh(group, new BoxGeometry(w, h, d), [felt, felt, hidden, floor, felt, felt], 0, y + h / 2, 0) // the inside of an open box
+  const base = new Group(); box.add(base)
+  const { w: bw, h: bh } = BOX.base, inside = bw - 2 * WALL
+  mesh(base, new BoxGeometry(bw, bh, bw), [board, board, hidden, art(backTex), board, board], 0, bh / 2, 0)
+  frame(base, bw, inside, bh, edge)
+  shell(base, inside, bh - WELL.h, inside, WELL.h, hidden)
+  frame(base, inside, WELL.w, WELL.h, board)
+  shell(base, WELL.w, WELL.h - WALL, WELL.w, WALL)
+
   const tray = new Group(); box.add(tray)
-  const trayBody = new Mesh(new BoxGeometry(TRAY.w, TRAY.h, TRAY.w), [board, board, hidden, art(backTex), board, board])
-  trayBody.position.y = TRAY.h / 2
-  const half = TRAY.w / 2
-  const top = new Shape().moveTo(-half, -half).lineTo(half, -half).lineTo(half, half).lineTo(-half, half).lineTo(-half, -half)
-  top.holes.push(roundedRect(new Path(), CUT.x, -CUT.z, CUT.w, CUT.d, 3))
-  const topGeo = new ShapeGeometry(top, 12)
-  const tp = topGeo.attributes.position, tuv = topGeo.attributes.uv
-  for (let i = 0; i < tp.count; i++) tuv.setXY(i, tp.getX(i) / TRAY.w + 0.5, tp.getY(i) / TRAY.w + 0.5)
-  const trayTop = new Mesh(topGeo, art(insideTex))
-  trayTop.rotation.x = -Math.PI / 2; trayTop.position.y = TRAY.h + 0.02
-  const well = new Mesh(new BoxGeometry(CUT.w, TRAY.h - 2, CUT.d), [felt, felt, hidden, felt, felt, felt])
-  well.position.set(CUT.x, 2 + (TRAY.h - 2) / 2, CUT.z)
-  for (const m of [trayBody, trayTop]) { m.castShadow = true; m.receiveShadow = true }
-  well.receiveShadow = true
-  tray.add(trayBody, trayTop, well)
+  const { w: tw, d: td } = BOX.tray, { w: cw, d: cd } = BOX.cut
+  mesh(tray, new BoxGeometry(tw, TRAY_H, td), [card, card, hidden, card, card, card], 0, TRAY_H / 2, 0)
+  const top = square(tw, td); top.holes.push(roundedRect(new Path(), 0, 0, cw, cd, 1.6))
+  const topGeo = new ShapeGeometry(top, 12), tp = topGeo.attributes.position, tuv = topGeo.attributes.uv
+  for (let i = 0; i < tp.count; i++) tuv.setXY(i, tp.getX(i) / tw + 0.5, tp.getY(i) / td + 0.5)
+  mesh(tray, topGeo, art(insideTex), 0, TRAY_H + 0.02, 0).rotation.x = -Math.PI / 2
+  shell(tray, cw, TRAY_H - 1, cd, 1)
 
   const lid = new Group(); box.add(lid)
-  const side = art(sideTex)
-  const lidOuter = new Mesh(new BoxGeometry(LID.w, LID.h, LID.w), [side, side, art(frontTex), hidden, side, side])
-  lidOuter.position.y = LID.h / 2
-  const inW = LID.w - LID.wall * 2
-  const lidInner = new Mesh(new BoxGeometry(inW, LID.h - LID.wall, inW), [felt, felt, felt, hidden, felt, felt])
-  lidInner.position.y = (LID.h - LID.wall) / 2
-  const lip = new Shape().moveTo(-60, -60).lineTo(60, -60).lineTo(60, 60).lineTo(-60, 60).lineTo(-60, -60)
-  lip.holes.push(roundedRect(new Path(), 0, 0, inW, inW, 0.01))
-  const lidLip = new Mesh(new ShapeGeometry(lip), board); lidLip.rotation.x = Math.PI / 2
-  lidOuter.castShadow = true; lidOuter.receiveShadow = true; lidInner.castShadow = true
-  lid.add(lidOuter, lidInner, lidLip)
+  const side = art(sideTex), { w: lw, h: lh } = BOX.lid, inW = lw - 2 * WALL
+  mesh(lid, new BoxGeometry(lw, lh, lw), [side, side, art(frontTex), hidden, side, side], 0, lh / 2, 0)
+  mesh(lid, new BoxGeometry(inW, lh - WALL, inW), [felt, felt, felt, hidden, felt, felt], 0, (lh - WALL) / 2, 0)
+  frame(lid, lw, inW, 0, board, -1)
+  // only the base throws the box's shadow: the lid's and the tray's would slide off across the floor as they leave
+  for (const g of [tray, lid]) for (const m of g.children) m.castShadow = false
 
   // ---- the band
   scene.add(band.group)
   const clear = band.threadClear
   const relief = band.strap.material.filter((m) => m.normalMap).map((m) => [m, m.normalScale.x])
   const Rflat = new Quaternion().setFromEuler(new Euler(0, 0, -Math.PI / 2)) // strap along +X, pod face up
-  const HOLE = v3(CUT.x, 0, CUT.z)
+  const Rlay = new Quaternion().setFromEuler(new Euler(-Math.PI / 2, 0, 0)).multiply(Rflat) // packed: the coil on its edge
   // where the pod sits when the strap has opened: worked out once from the strap's own shape
   band.setStrap(CURL_OPEN, clear, 0, 0)
   const popAnchor = band.strapCenter(new Vector3())
-  const POP_TOP = 130
-  // packed, the coil is taller than the well is deep: it waits sunk in the tray, its top just under the rim
-  band.setStrap(CURL_COIL, clear, 0, 0)
-  const coilC = band.strapCenter(new Vector3()).applyQuaternion(Rflat), p = new Vector3()
-  let coilTop = 0
-  for (let s = 0; s < 260; s++) coilTop = Math.max(coilTop, band.strapWorld(s, p).applyQuaternion(Rflat).y - coilC.y)
-  const POP_FROM = TRAY.h - coilTop - 1
-  const popPos = (rise, anchor) => HOLE.clone().add(v3(0, rise, 0)).sub(anchor.clone().applyQuaternion(Rflat))
+  const POP_FROM = WALL + 13.9, POP_TOP = 130 // the buckle, 27.4 mm across, stands on the compartment's floor
+  const popPos = (rise, anchor) => v3(0, rise, 0).sub(anchor.clone().applyQuaternion(Rflat))
   const podAtPopEnd = band.podCenter.clone().applyQuaternion(Rflat).add(popPos(POP_TOP, popAnchor))
   const SHOW = v3(0, 150, 0)                    // where the finished band is presented
   const BAND = v3(-6, 150, 0)                   // its middle
   const podShow = SHOW.clone().add(band.podCenter) // band frame centred on its loop
 
-  // ---- the pod's carton, sized from the pod itself (it is curved, so taller than it looks)
+  // ---- the pod's place in the tray: in the middle of the cut-out, the top of its curve just under the tray's face
   band.setStrap(1, 0, 1); band.group.quaternion.copy(Rflat); band.group.position.set(0, 0, 0); band.group.updateMatrixWorld(true)
   const podBox = new Box3().setFromObject(band.pod), podSize = podBox.getSize(new Vector3()), podMid = podBox.getCenter(new Vector3())
-  const podFromMid = band.podCenter.clone().applyQuaternion(Rflat).sub(podMid) // pod centre relative to its box centre
-  const t = 0.9, gap = 1
-  const cw = Math.max(podSize.x + 2 * (t + gap), CUT.w - 7), cd = Math.min(Math.max(podSize.z + 2 * (t + gap), CUT.d - 3), CUT.d - 1), ch = podSize.y + t + 1.2 // it fills the cut-out; the pod sits in the middle, as in the print
-  const carton = new Group(); box.add(carton)
-  const slab = (w, h, d, x, y, z) => { const m = new Mesh(new BoxGeometry(w, h, d), card); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; carton.add(m) }
-  slab(cw, t, cd, 0, t / 2, 0)
-  slab(cw, ch, t, 0, ch / 2, cd / 2 - t / 2); slab(cw, ch, t, 0, ch / 2, -cd / 2 + t / 2)
-  slab(t, ch, cd, cw / 2 - t / 2, ch / 2, 0); slab(t, ch, cd, -cw / 2 + t / 2, ch / 2, 0)
-  // fabric pull tab: stands up inside the end wall, 3 mm above the rim (the lid clears it)
-  const tabH = 10, tab = new Mesh(new BoxGeometry(0.6, tabH, 9), new MeshStandardMaterial({ color: 0x5f6166, roughness: 0.9 }))
-  tab.position.set(cw / 2 - t - 0.45, ch + 3 - tabH / 2, 0); tab.castShadow = true; carton.add(tab)
-  const CARTON_HOME = v3(CUT.x, TRAY.h - ch + 0.3, CUT.z) // rim level with the tray top
-  const SEAT = v3(0, t + 0.3 + podSize.y / 2, 0).add(podFromMid) // pod centre in the carton's frame
+  const SEAT = v3(0, TRAY_H - 1.2 - podSize.y / 2, 0).add(band.podCenter.clone().applyQuaternion(Rflat)).sub(podMid) // pod centre in the tray's frame
   // pod stations: shown front and centre (forward of the strap in z) while the strap rises, then over the strap and
   // down onto its end. podAtPopEnd is the pod's place on the risen strap, where its face points straight up, so
   // coming down onto it from above meets nothing. ASIDE is only a framing point for the camera
-  const PRESENT = v3(0, 100, 40), ASIDE = v3(60, 105, 40)
+  const PRESENT = v3(0, 122, 40), ASIDE = v3(60, 105, 40)
   const OVER = new CubicBezierCurve3(PRESENT, v3(PRESENT.x, podAtPopEnd.y + 40, PRESENT.z), podAtPopEnd.clone().add(v3(0, 60, 10)), podAtPopEnd)
-  const STRAP_TOP = HOLE.clone().add(v3(0, POP_TOP, 0))
+  const TRAY_UP = 46, TRAY_OUT = WELL.h + TRAY_UP
+  const LEAVE = new CubicBezierCurve3(v3(0, TRAY_OUT, 0), v3(0, TRAY_OUT, -90), v3(-10, TRAY_OUT + 60, -200), v3(-70, 400, -260))
+  const STRAP_TOP = v3(0, POP_TOP, 0)
 
   const drag = { yaw: 0, pitch: 0 }
 
@@ -229,7 +215,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
     if (Math.abs(exploreTo - explore) < 1e-3) explore = exploreTo
     // phones: the model lives in the top ~55% of the screen; the copy has the bottom to itself
     // phones: the open box needs the room; once it is gone the band is framed closer
-    const story = narrow ? Math.max(1.7, lerp(1.06, 0.86, clamp((S - 1.3) / 0.3)) / camera.aspect) : 1 + 1.3 * Math.max(0, 1.6 - camera.aspect) // squarer screens: further back, clear of the words beside it
+    const story = narrow ? Math.max(1.7, lerp(1.06, 0.86, clamp((S - 1.42) / 0.23)) / camera.aspect) : 1 + 1.3 * Math.max(0, 1.6 - camera.aspect) // squarer screens: further back, clear of the words beside it
     const fit = lerp(story, Math.max(1.1, 0.62 / camera.aspect), explore)
     const a = MathUtils.degToRad(az), e = MathUtils.degToRad(el), d = dist * fit
     camera.position.set(tgt.x + d * Math.cos(e) * Math.cos(a), tgt.y + d * Math.sin(e), tgt.z + d * Math.cos(e) * Math.sin(a))
@@ -241,14 +227,15 @@ export async function createScene(canvas, { reduce = false } = {}) {
 
   // camera keys: [S, target, az, el, dist, offsetX]
   const keys = [
-    [0.0, v3(0, 22, 0), 58, 20, 390, 0.16],
-    [0.6, v3(0, 22, 0), 64, 26, 380, 0.16],
-    [1.0, v3(0, 30, 0), 66, 32, 430, 0.15],
-    [1.06, v3(0, 50, 0), 74, 40, 400, 0.15],
-    [1.2, v3(0, 66, 10), 82, 36, 330, 0.15],
-    [1.27, PRESENT, 82, 12, 225, 0.15],
-    [1.3, PRESENT, 85, 11, 218, 0.15],
-    [1.41, ASIDE.clone().lerp(STRAP_TOP, 0.55).setY(118), 86, 18, 640, 0.15],
+    [0.0, v3(0, 26, 0), 58, 20, 405, 0.185],
+    [0.6, v3(0, 26, 0), 64, 26, 395, 0.185],
+    [1.0, v3(0, 36, 0), 66, 32, 440, 0.15],
+    [1.06, v3(0, 56, 0), 74, 38, 420, 0.15],
+    [1.2, v3(0, 80, 6), 82, 34, 360, 0.15],
+    [1.27, v3(0, 113, 28), 84, 27, 250, 0.15], // the pod, close
+    [1.3, v3(0, 110, 26), 85, 27, 255, 0.15],
+    [1.36, v3(0, 74, 4), 87, 29, 450, 0.15],   // over it to the strap in the box
+    [1.42, ASIDE.clone().lerp(STRAP_TOP, 0.55).setY(134), 88, 21, 640, 0.15],
     [1.47, podAtPopEnd.clone().add(v3(10, -42, 0)), 90, 18, 520, 0.15], // threading 1.45 to 1.65
     [1.63, podAtPopEnd.clone().add(v3(4, -42, 0)), 94, 20, 500, 0.15],
     [1.72, podAtPopEnd.clone().lerp(podShow, 0.4).add(v3(10, 0, 0)), 104, 19, 470, 0.15],
@@ -286,16 +273,16 @@ export async function createScene(canvas, { reduce = false } = {}) {
     const u = clamp(S - 1)                     // unboxing progress
     const lift = even(seg(u, 0, 0.085))
     const away = even(seg(u, 0.05, 0.16))
-    const pull = ease(seg(u, 0.09, 0.2))      // carton out of the tray
-    const podUp = ease(seg(u, 0.18, 0.27))    // pod out of the carton, to be shown
-    const cartonGone = ease(seg(u, 0.24, 0.34))
+    const pull = even(seg(u, 0.09, 0.2))      // tray out of the base, the pod in it
+    const podUp = ease(seg(u, 0.17, 0.27))    // pod out of the tray, to be shown
+    const gone = even(seg(u, 0.21, 0.34))     // the tray leaves
     // no pause: the pod goes straight over the rising strap and threading starts as it arrives
     const pop = even(seg(u, 0.325, 0.45))     // strap rises out of its compartment, curled
     const sink = ease(seg(u, 0.42, 0.54))     // empty box leaves
     const over = even(seg(u, 0.355, 0.45))    // pod: one arc up and over the strap, down onto its end
     const thread = even(seg(u, 0.445, 0.63))  // strap slides through the still pod
     // phones: the box slides out sideways once the strap is clear of it (sinking, it would pass under the copy panel)
-    const leave = narrow ? ease(seg(u, 0.36, 0.44)) : 0
+    const leave = narrow ? ease(seg(u, 0.38, 0.46)) : 0
     const wrap = even(seg(u, 0.6, 0.775))     // the two ends come together into one round loop, starting as the last of the strap slides home
     const cinch = even(seg(u, 0.775, 0.94))     // the end goes through the slot, round the rim and back up, lying on the strap; pulling it tightens the loop
     const fold = even(seg(u, 0.925, 0.965))      // and its tip is pressed flat
@@ -311,31 +298,29 @@ export async function createScene(canvas, { reduce = false } = {}) {
     lid.rotation.set(MathUtils.degToRad(-14 * away), 0, MathUtils.degToRad(6 * away))
     lid.visible = away < 0.999
 
-    // carton lifts straight up by its tab until clear of the tray, then tilts away; later it leaves
-    const side = ease(seg(pull, 0.45, 1))
-    carton.position.copy(CARTON_HOME).add(v3(-40 * side - 260 * cartonGone, 64 * pull - 120 * cartonGone, 30 * cartonGone))
-    carton.rotation.set(MathUtils.degToRad(8 * side), 0, MathUtils.degToRad(-8 * side))
-    carton.visible = cartonGone < 0.999
-    carton.updateMatrixWorld(true)
+    // the tray rises straight up until it is clear of the base; empty, it draws back from under the pod and leaves the way the lid did
+    tray.position.copy(gone ? LEAVE.getPoint(gone) : v3(0, WELL.h + TRAY_UP * pull, 0))
+    tray.rotation.set(MathUtils.degToRad(-14 * gone), 0, MathUtils.degToRad(6 * gone))
+    tray.visible = gone < 0.999
+    tray.updateMatrixWorld(true)
 
-    // the pod rides in the carton, lifts out along the carton's own up, and is shown; once the strap is up it goes
+    // the pod rides in the tray, lifts straight out of it, and is shown; once the strap is up it goes
     // over the strap and down onto its end
-    const seatW = SEAT.clone().applyMatrix4(carton.matrixWorld)
-    const upC = v3(0, 1, 0).applyQuaternion(carton.getWorldQuaternion(tmpQ))
-    const lifted = seatW.clone().addScaledVector(upC, podSize.y + 6)
+    box.getWorldQuaternion(tmpQ)
+    const seatW = SEAT.clone().add(v3(0, WELL.h + TRAY_UP * pull, 0)).applyMatrix4(box.matrixWorld)
+    const lifted = seatW.clone().add(v3(0, podSize.y + 6, 0))
     const shown = new Quaternion().setFromEuler(new Euler(MathUtils.degToRad(24), 0, 0)).premultiply(Rflat) // face tipped to camera
     podFree.p.copy(seatW).lerp(lifted, ease(seg(podUp, 0, 0.45))).lerp(PRESENT, ease(seg(podUp, 0.35, 1)))
     if (over) podFree.p.copy(OVER.getPoint(over))
     podFree.q.copy(tmpQ).multiply(Rflat).slerp(shown, ease(seg(podUp, 0.35, 1))).slerp(Rflat, Math.min(1, over * 1.6))
 
-    // strap: coiled below the carton, rises as it uncurls, then threads and closes
+    // strap: coiled on its edge below the tray; it turns to face out as it rises and uncurls, then threads and closes
     const curlNow = pop <= 0 ? CURL_COIL : lerp(CURL_COIL, CURL_OPEN, pop)
     const threadNow = lerp(clear, 0, thread)
     band.setStrap(curlNow, threadNow, fold, wrap, cinch)
-    // packed under the carton: it shows once the carton's floor has lifted above it, so lifting the carton reveals it
-    band.strap.visible = band.buckle.visible = 64 * pull > ch - 1.3 || S >= 2
-    if (thread === 0 && pop < 1) { // strap anchored by its centre over the hole, rising
-      placeGroup(Rflat, band.strapCenter(tmpV), HOLE.clone().add(v3(0, lerp(POP_FROM, POP_TOP, pop), 0)))
+    band.strap.visible = band.buckle.visible = pull > 0 // packed, the tray hides it
+    if (thread === 0 && pop < 1) { // strap anchored by its centre, rising
+      placeGroup(Rlay.clone().slerp(Rflat, even(seg(pop, 0.05, 0.6))), band.strapCenter(tmpV), v3(0, lerp(POP_FROM, POP_TOP, pop), 0))
       placePod(podFree.p, podFree.q, 0)
     } else { // anchored by the pod, which stays put while the strap slides through; then the closed band rises
       const q = Rflat.clone().slerp(new Quaternion(), wrap)
