@@ -537,9 +537,9 @@ export async function buildBand(aniso = 8) {
   plate.add(new Mesh(new BoxGeometry(3.5, 0.8, 2 * (slotZ + PLATE.side) - 1).translate(-1, PLATE.th / 2 + 0.38, 0), metal({ color: 0x232427, roughness: 0.7, envMapIntensity: 0.3 }))) // the low ridge across its outside, seen end on in the photo
   plate.traverse((o) => { o.castShadow = o.receiveShadow = true })
   // seven dashes across the tab, 2.8 mm from its end, on the side seen inside the loop: 1.05 mm long, 3.17 apart
-  const dashAt = EDGE_AT + TAB - 2.8, dashes = [-3, -2, -1, 0, 1, 2, 3].map((k) => { const z = 3.17 * k; return new Shape().moveTo(0, z - 0.56).quadraticCurveTo(0.26, z, 0, z + 0.56).quadraticCurveTo(-0.26, z, 0, z - 0.56) })
-  const stitches = new Mesh(new ShapeGeometry(dashes, 4).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: 0xd8dadd, roughness: 0.7 }))
-  const inTab = (d) => local(beside(d, lineOff(d) - settle(d - EDGE_AT, TAB_EASE) - T / 2 - 0.05)), da = inTab(dashAt - 0.5), db = inTab(dashAt + 0.5)
+  const dashes = [-3, -2, -1, 0, 1, 2, 3].map((k) => { const z = 3.17 * k; return new Shape().moveTo(0, z - 0.56).quadraticCurveTo(0.26, z, 0, z + 0.56).quadraticCurveTo(-0.26, z, 0, z - 0.56) })
+  const stitches = new Mesh(new ShapeGeometry(dashes, 4).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: 0xb8babd, roughness: 0.8 }))
+  const onTab = (i) => { const { p, o } = frameAt(PP, PO, i); return local(p.addScaledVector(o, T / 2 + 0.05)) }, da = onTab(6), db = onTab(5) // laid on the tab's own face, 2.8 mm from its tip
   stitches.position.set((da.x + db.x) / 2, (da.y + db.y) / 2, 0); stitches.rotation.z = Math.atan2(da.y - db.y, da.x - db.x)
   buckle.add(swivel, stitches)
   const clasp = turned(); clasp.add(buckle); group.add(clasp)
