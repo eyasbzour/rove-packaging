@@ -11,7 +11,7 @@
 // hang in groups turned half round X to undo it. The pod is rigid, curved with the wrist, fixed in the band's frame.
 import {
   Group, Mesh, Matrix4, Vector2, Vector3, Shape, Path, BufferGeometry, Float32BufferAttribute,
-  BoxGeometry, TorusGeometry, ExtrudeGeometry, ShapeGeometry, PlaneGeometry, CylinderGeometry, CircleGeometry, MeshStandardMaterial,
+  BoxGeometry, ExtrudeGeometry, ShapeGeometry, PlaneGeometry, CylinderGeometry, CircleGeometry, MeshStandardMaterial,
   MeshPhysicalMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, RepeatWrapping, AdditiveBlending, DoubleSide,
 } from 'three'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -240,6 +240,12 @@ function haloTexture() { // round falloff on black, for additive light
   x.fillStyle = g; x.fillRect(0, 0, 64, 64)
   return tex(c, 1, true)
 }
+function blastTexture(aniso) { // the fine grain of sandblasted metal
+  const n = 256, c = canvas(n, n), x = c.getContext('2d'), img = x.createImageData(n, n), R = rand(5)
+  for (let i = 0; i < n * n; i++) { const g = 90 + 120 * R(); img.data.set([g, g, g, 255], i * 4) }
+  x.putImageData(img, 0, 0)
+  const t = tex(c, aniso); t.repeat.set(8, 55); return t // about 5 mm a repeat on the body's face
+}
 function brushedTexture(aniso) { // streaks for the anisotropic highlight: red and green hold its direction, one all over (where they fall to mid-grey there is none, and the pixel comes out black); blue its strength
   const w = 512, h = 64, c = canvas(w, h), x = c.getContext('2d'), R = rand(11)
   x.fillStyle = '#ffff80'; x.fillRect(0, 0, w, h)
@@ -317,6 +323,8 @@ export async function buildBand(aniso = 8) {
   // black anodized aluminium: a dark satin coat over metal, brushed along the bars
   const metal = (o = {}) => new MeshPhysicalMaterial({ color: 0x1b1c1f, metalness: 0.85, roughness: 0.42, anisotropy: 0.5, anisotropyMap: brushed, envMapIntensity: 0.6, ...o })
   const mFrame = metal()
+  const mBody = new MeshPhysicalMaterial({ color: 0x35383c, metalness: 0.85, roughness: 0.52, bumpMap: blastTexture(aniso), bumpScale: 0.22, envMapIntensity: 0.75 }) // sandblasted, a shade lighter than the frame
+  const mSteel = new MeshStandardMaterial({ color: 0xd4d7da, metalness: 1, roughness: 0.28 })
   const mPlate = metal({ color: 0x2c2d30, roughness: 0.5, anisotropy: 0.2 }) // the buckle reads a shade lighter than the pod
   const mBar = metal({ envMapIntensity: 0.85, color: 0x2b2c30, roughness: 0.46, anisotropy: 0.3 })
   const mLipIn = new MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.85, metalness: 0.1 }) // the groove, and the glass's hidden ends: matte, so no bright seam
@@ -389,24 +397,27 @@ export async function buildBand(aniso = 8) {
   const BODY = -2.6, BE = 18.5
   const flare = (u) => { const a = Math.abs(u); return a > 16.2 ? 15.05 - (1.3 * (a - 16.2)) / (BE - 16.2) : 14.35 + 0.7 * (a / 16.2) ** 2 }
   const crownAt = (u) => arch(u) - T / 2 - 0.06
-  const crown = podPart(at, B1 - 0.4, T0 + 0.4, 0.5, (u) => {
-    const c = crownAt(u), q = [[c, 10.4], [c - 0.2, 11], [c - 0.8, 11.4], [Math.min(c - 0.85, 2.4), 11.4], [Math.min(c - 0.9, 2.35), 12.2], [0.2, 12.2]]
+  // between the bars it stops short of both, so the strap's slots are open right through; outside the walls it runs on
+  const IN = [-15.6, 17.7]
+  const crown = podPart(at, ...IN, 0.5, (u) => {
+    const c = crownAt(u) - 0.7 * (1 - smooth(Math.min(u - IN[0], IN[1] - u) / 1.4)), q = [[c, 11.3], [c - 0.12, 11.6], [c - 0.45, 11.78], [Math.min(c - 0.5, 2.4), 11.78], [Math.min(c - 0.9, 2.35), 12.2], [0.2, 12.2]]
     return [...q, ...q.map(([r, z]) => [r, -z]).reverse()]
-  }, mFrame)
-  const base = podPart(at, -BE, BE, 0.4, (u) => {
+  }, mBody)
+  const brim = (u) => { // the body's flared edge, from the wall's line out and under
     const w = flare(u), low = BODY + 1.4 * (1 - smooth((BE - Math.abs(u)) / 3.5))
-    const q = [[1.5, 12.2], [1.5, w - 0.7], [1.25, w - 0.15], [1.05, w], [0.35, w], [-0.1, w - 0.25], [low + 0.35, 12.4], [low + 0.05, 11.8], [low, 11]]
-    return [...q, ...q.map(([r, z]) => [r, -z]).reverse()]
-  }, mFrame)
+    return [[1.5, 12.2], [1.5, w - 0.7], [1.25, w - 0.15], [1.05, w], [0.35, w], [-0.1, w - 0.25], [low + 0.35, 12.4], [low + 0.05, 11.8], [low, 11]]
+  }
+  const base = podPart(at, ...IN, 0.4, (u) => { const q = brim(u); return [...q, ...q.map(([r, z]) => [r, -z]).reverse()] }, mBody)
+  const ends = [1, -1].flatMap((s) => [[-BE, IN[0]], [IN[1], BE]].map(([a, b]) => podPart(at, a, b, 0.4, (u) => { const q = brim(u).slice(0, 7).map(([r, z]) => [r, s * z]); return s > 0 ? q : q.reverse() }, mBody)))
   const ribs = (s) => podPart(at, -15.8, 15.8, 0.12, (u) => { // the fine ribbed band round its edge
     const z = flare(u) + 0.02 + 0.035 * Math.sin((2 * Math.PI * u) / 0.7), q = [[0.98, z - 0.3], [0.98, z], [0.4, z], [0.4, z - 0.3]].map(([r, zz]) => [r, s * zz])
     return s > 0 ? q : q.reverse()
   }, mRib)
-  shell.add(topBar, lowBar, ...walls, crown, base, ribs(1), ribs(-1))
-  // the small ring set in the crown near the narrow bar, seen when the strap is off
-  const RING_AT = 13.8, rf = at(RING_AT), rr = crownAt(RING_AT) + 0.02
+  shell.add(topBar, lowBar, ...walls, crown, base, ...ends, ribs(1), ribs(-1))
+  // the steel pin set in the body near the R, seen when the strap is off
+  const PIN_AT = -12.6, rf = at(PIN_AT), rr = crownAt(PIN_AT)
   const eye = new Group(); eye.position.set(rf.x + rf.ox * rr, rf.y + rf.oy * rr, 0); eye.rotation.z = Math.atan2(-rf.ox, rf.oy)
-  eye.add(new Mesh(new TorusGeometry(0.75, 0.13, 8, 32).rotateX(Math.PI / 2), mEngrave), new Mesh(new CylinderGeometry(0.62, 0.62, 0.06, 24), mLipIn), new Mesh(new CylinderGeometry(0.24, 0.24, 0.12, 16), mEngrave))
+  eye.add(new Mesh(new CylinderGeometry(1.12, 1.12, 0.05, 32), mLipIn), new Mesh(new CylinderGeometry(0.8, 0.86, 0.16, 32), mSteel))
   shell.add(eye)
   // the logo R on the lower bar's flat face, upright with that bar at the bottom: the wordmark's R (boxart.js wordmark:
   // top bar with a cut start, wide bowl, middle bar, slanted stem, long leg, cut flat at the baseline y 228), drawn in
@@ -430,7 +441,7 @@ export async function buildBand(aniso = 8) {
   const rPieces = [[[62, 45], [270, 45], [270, 79], [86, 79]], bowl, [[118, 121], [266, 121], [266, 155], [118, 155]],
     toBaseline(strokeQuad(132, 128, 40, 250, 38)), toBaseline(strokeQuad(228, 132, 384, 248, 38))]
   const rGeo = new ShapeGeometry(rPieces.map((p) => new Shape(p.map(([x, y]) => new Vector2(x, -y)))), 8)
-  const RU = (B0 + 1.1 + B1) / 2, RS = 2.5 / 183 // centred on the flat, 2.5 mm tall
+  const RU = (B0 + 1.1 + B1) / 2 + 0.3, RS = 1.9 / 183 // on the flat, near its inner edge, 1.9 mm tall
   rGeo.translate(-200, 136.5, 0); rGeo.scale(RS, RS, 1)
   const rp = rGeo.attributes.position, rn = rGeo.attributes.normal, bf = at((B0 + B1) / 2)
   for (let i = 0; i < rp.count; i++) {
