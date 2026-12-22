@@ -17,7 +17,7 @@ import { boxArt } from './boxart.js'
 const LID = { w: 120, h: 35, wall: 1.6 }
 const TRAY = { w: 116, h: 30 }
 const CUT = { x: 2.0, z: 4.9, w: 61, d: 33.6 } // the cut-out in the tray top, mm (the inside art draws its rim)
-const CURL_COIL = 1.6, CURL_OPEN = 0.72 // relaxed curl, as it comes out of the box; it keeps this curl while it threads
+const CURL_COIL = 1.5, CURL_OPEN = 0.6 // relaxed curl, as it comes out of the box; it keeps this curl while it threads, open enough that the buckle end misses the pod
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
 const lerp = MathUtils.lerp
@@ -326,7 +326,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
     const foldNow = wrap > 0 || thread > 0 ? fold : 0
     band.setStrap(curlNow, threadNow, foldNow, wrap, reduce ? 0 : flex, time * 2.4, wrap < 1 ? 1 - ease(Math.min(1, wrap / 0.6)) : cinch) // slack comes in as it wraps, all of it before the end nears the buckle
     // packed under the carton: it shows once the carton's floor has lifted above it, so lifting the carton reveals it
-    band.strap.visible = band.stitches.visible = band.buckle.visible = 64 * pull > ch - 1.3 || S >= 2
+    band.strap.visible = band.buckle.visible = 64 * pull > ch - 1.3 || S >= 2
     if (thread === 0 && pop < 1) { // strap anchored by its centre over the hole, rising
       placeGroup(Rflat, band.strapCenter(tmpV), HOLE.clone().add(v3(0, lerp(POP_FROM, POP_TOP, spring(pop)), 0)))
       placePod(podFree.p, podFree.q, 0)
