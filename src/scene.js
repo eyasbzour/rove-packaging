@@ -1,4 +1,5 @@
-// The ROVE stage: one three.js scene behind the whole landing page, driven by a story position.
+// The ROVE stage: one three.js scene behind the whole landing page, driven by a story position
+// and lit by the page's mood: dusk (0 lit, 1 dark), beam (the light from above), glow (the band's own light)
 //   S 0..1 hero (closed box)   1..2 unboxing   2..3 the light   3..4 detail   4..5 what it tracks   5..6 the close
 // drag.yaw / drag.pitch (degrees, set by the page) orbit the camera around whatever is on screen
 // Unboxing: lid lifts, the tray comes out with the pod in it, the pod leaves the tray, the strap rises from the
@@ -56,7 +57,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
   canvas.addEventListener('webglcontextrestored', reflect)
   scene.environmentIntensity = 0.5
 
-  scene.add(new HemisphereLight(0xdfe4ea, 0x0c0d0f, 0.35))
+  const sky = new HemisphereLight(0xdfe4ea, 0x0c0d0f, 0.35); scene.add(sky)
   const key = new DirectionalLight(0xffffff, 3.1)
   key.position.set(-50, 560, 100); key.target.position.set(0, 100, 0) // fixed: a moving light makes shadows swim
   key.castShadow = true
@@ -79,7 +80,8 @@ export async function createScene(canvas, { reduce = false } = {}) {
   const drawn = await boxArt({ size: artSize, shot: await shootBand(Math.round(artSize * 0.66)) })
   const tex = (c) => { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = aniso; return t }
   const [frontTex, sideTex, insideTex, backTex] = [drawn.front, drawn.side, drawn.inside, drawn.back].map(tex)
-  const art = (map) => new MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.14, roughness: 0.42, shadowSide: DoubleSide })
+  // black card with the print pressed on in silver foil: where the art is light it is metal, and stands a little proud
+  const art = (map, foil = 0.75) => new MeshStandardMaterial({ map, metalnessMap: map, metalness: foil, bumpMap: map, bumpScale: 1.2, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.14, roughness: 0.4, shadowSide: DoubleSide })
   const hidden = new MeshBasicMaterial({ visible: false })
   const board = new MeshStandardMaterial({ color: 0x131315, roughness: 0.6 })
   const felt = new MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.95, side: BackSide })
@@ -99,7 +101,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
   const shell = (group, w, h, d, y, floor = felt) => mesh(group, new BoxGeometry(w, h, d), [felt, felt, hidden, floor, felt, felt], 0, y + h / 2, 0) // the inside of an open box
   const base = new Group(); box.add(base)
   const { w: bw, h: bh } = BOX.base, inside = bw - 2 * WALL
-  mesh(base, new BoxGeometry(bw, bh, bw), [board, board, hidden, art(backTex), board, board], 0, bh / 2, 0)
+  mesh(base, new BoxGeometry(bw, bh, bw), [board, board, hidden, art(backTex, 0), board, board], 0, bh / 2, 0)
   frame(base, bw, inside, bh, edge)
   shell(base, inside, bh - WELL.h, inside, WELL.h, hidden)
   frame(base, inside, WELL.w, WELL.h, board)
@@ -269,7 +271,11 @@ export async function createScene(canvas, { reduce = false } = {}) {
     return [v3(v[1], v[2], v[3]), v[4], v[5], v[6], v[7]]
   }
 
-  function render(S, time, dt = 1 / 60) {
+  function render(S, time, dt = 1 / 60, { dusk, beam, glow } = { dusk: 0, beam: 0, glow: 0 }) {
+    // the studio dims with the page, leaving an outline; then the light from above comes back alone, as the beam
+    const room = 1 - 0.62 * dusk
+    scene.environmentIntensity = 0.5 * room; sky.intensity = 0.35 * room; rim.intensity = 1.3 * (1 - 0.35 * dusk)
+    key.intensity = 3.1 * (1 - 0.85 * dusk * (1 - beam))
     const u = clamp(S - 1)                     // unboxing progress
     const lift = even(seg(u, 0, 0.085))
     const away = even(seg(u, 0.05, 0.16))
@@ -286,7 +292,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
     const wrap = even(seg(u, 0.6, 0.775))     // the two ends come together into one round loop, starting as the last of the strap slides home
     const cinch = even(seg(u, 0.775, 0.94))     // the end goes through the slot, round the rim and back up, lying on the strap; pulling it tightens the loop
     const fold = even(seg(u, 0.925, 0.965))      // and its tip is pressed flat
-    const light = clamp(S - 2), rest = clamp(S - 4)
+    const rest = clamp(S - 4)
 
     // hero: the closed box turns slowly
     const idle = S < 1.2 ? 1 - seg(S, 0.9, 1.15) : 0
@@ -335,15 +341,15 @@ export async function createScene(canvas, { reduce = false } = {}) {
       placeGroup(q, new Vector3(), SHOW)
       band.pod.position.set(0, 0, 0); band.pod.quaternion.identity()
     }
-    // green light pulses while we look at it
-    const pulse = light > 0.15 && light < 0.95 ? 0.75 + 0.25 * Math.sin(time * 1.6) : 0.35
+    // its green light: faint until it comes on, then breathing slowly
+    const pulse = lerp(0.3, 0.8 + 0.2 * Math.sin(time * 1.6), glow)
     band.led.material.color.setRGB(0.02, 0.35 + 0.6 * pulse, 0.2)
     band.halo.material.opacity = pulse * 0.9
     box.visible = S < 1.9 && leave < 0.999
     floor.visible = box.visible && sink < 0.01 && leave < 0.01 // shadows only while the box is on the table: under parts floating mid-air they read as grey smudges
 
     // rib relief: full close up, faded from afar, where ribs are ~3 px apart and crawl as the strap slides
-    const near = clamp((520 - camera.position.distanceTo(band.group.position)) / 300, 0.25, 1)
+    const near = clamp((680 - camera.position.distanceTo(band.group.position)) / 300, 0.35, 1)
     for (const [m, n] of relief) m.normalScale.setScalar(n * near)
 
     const [tg, az, el, dist, off] = camAt(S)

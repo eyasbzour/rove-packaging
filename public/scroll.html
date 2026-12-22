@@ -19,19 +19,20 @@
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-/* foil silver, from the box's silver print; the page goes dark only for the light section, where the LED is the point */
+/* foil silver, from the box's silver print; the page goes dark only for the light section, where the LED is the point, and the close.
+   The ground follows the scroll: in every .ground a dark sheet (.night) fades in over the silver, so the strips that hide what passes under
+   the header, and under the words on phones, always match it. The words can't pass through the same grey, so they change over half way (.dark) */
 @property --bg { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --ink { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --mute { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --line { syntax: '<color>'; inherits: true; initial-value: transparent; }
-@property --green { syntax: '<color>'; inherits: true; initial-value: transparent; }
 :root {
-  --bg: oklch(91% 0.006 255);
+  --day: oklch(91% 0.006 255); --dark: oklch(13% 0.006 255);
+  --bg: var(--day);
   --ink: oklch(19% 0.01 255);
   --mute: oklch(43% 0.012 255);
   --line: oklch(19% 0.01 255 / 0.16);
-  --green: oklch(46% 0.13 152); /* the LED's green, dark enough to read on silver */
-  transition: --bg .7s cubic-bezier(.22,1,.36,1), --ink .7s cubic-bezier(.22,1,.36,1), --mute .7s cubic-bezier(.22,1,.36,1), --line .7s cubic-bezier(.22,1,.36,1), --green .7s cubic-bezier(.22,1,.36,1);
+  transition: --bg .3s cubic-bezier(.22,1,.36,1), --ink .3s cubic-bezier(.22,1,.36,1), --mute .3s cubic-bezier(.22,1,.36,1), --line .3s cubic-bezier(.22,1,.36,1);
   --led: oklch(87% 0.2 152);
   --narrow: 0; /* 1 in the stacked layout, model above and words below; the script reads it */
   --pad: clamp(20px, 6vw, 112px);
@@ -44,24 +45,25 @@ a { color: inherit; }
 
 /* the stage sits behind everything; sections scroll over it */
 /* 100vh, not inset 0: on phones it stays one size while the address bar slides, so the canvas never has to be rebuilt mid-scroll */
-.stage { position: fixed; inset: 0 0 auto 0; height: 100vh; z-index: 0; background: var(--bg); }
-/* lights off: one spot from above on the band (drawn under the canvas) */
-.stage::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .7s cubic-bezier(.22,1,.36,1);
-  background: radial-gradient(ellipse 22% 80% at 42% -8%, oklch(48% 0.006 255 / 0.8), oklch(28% 0.006 255 / 0.35) 55%, transparent 100%); }
-.dark .stage::before { opacity: 1; }
+.stage { position: fixed; inset: 0 0 auto 0; height: 100vh; z-index: 0; }
+.ground, .night, .beam { position: absolute; inset: 0; pointer-events: none; }
+.ground { background: var(--day); }
+.night { background: var(--dark); opacity: 0; }
+/* one beam from above on the band, where it comes to rest */
+.beam { opacity: 0; background: radial-gradient(ellipse 24% 84% at 33% -8%, oklch(48% 0.006 255 / 0.8), oklch(28% 0.006 255 / 0.35) 55%, transparent 100%); }
+.panel { display: none; }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; opacity: 0; transition: opacity .6s cubic-bezier(.22,1,.36,1); }
 .ready #gl { opacity: 1; }
 .covered #gl { opacity: 0; } /* phones: the feature list lies over the model */
 .stage .fallback { display: none; position: absolute; inset: 0 var(--pad) 0 auto; margin: auto 0; width: min(38vw, 520px); height: auto; }
-:root.dark { --bg: oklch(13% 0.006 255); --ink: oklch(95% 0.004 255); --mute: oklch(70% 0.008 255); --line: oklch(95% 0.004 255 / 0.14); --green: var(--led); }
+:root.dark { --bg: var(--dark); --ink: oklch(95% 0.004 255); --mute: oklch(74% 0.008 255); --line: oklch(95% 0.004 255 / 0.14); }
 .nogl .stage .fallback { display: block; transition: opacity .3s; }
 .past-model .stage .fallback { opacity: 0; }
 
 header { position: fixed; z-index: 20; inset: 0 0 auto 0; display: flex; justify-content: space-between; align-items: center;
   padding: max(18px, env(safe-area-inset-top)) var(--pad) 18px; }
 /* what passes under the header fades out before it reaches the words */
-header::before { content: ''; position: absolute; z-index: -1; inset: 0 0 -24px; pointer-events: none; background: linear-gradient(var(--bg) 55%, transparent); transition: opacity .7s cubic-bezier(.22,1,.36,1); }
-.dark header::before { opacity: 0; }
+.scrim { z-index: -1; inset: 0 0 -24px; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .mark { font-size: 16px; font-weight: 650; font-stretch: 125%; letter-spacing: 0.22em; text-decoration: none; }
 .pill { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 20px; border-radius: 999px;
@@ -107,7 +109,7 @@ p { text-wrap: pretty; }
 .light { height: 210vh; display: grid; align-items: center; justify-items: end; }
 .light .in { position: sticky; top: 0; height: 100vh; display: grid; align-content: center; justify-items: start; max-width: 640px; }
 .light h2 { font-size: clamp(44px, 6.4vw, 104px); }
-.light h2 em { font-style: normal; color: var(--green); }
+.light h2 em { font-style: normal; color: color-mix(in oklab, var(--ink), var(--led) calc(var(--glow, 0) * 100%)); } /* comes on with the band's own light */
 .light p { margin-top: 24px; }
 /* the end: lights down on the finished band */
 .close { height: 150vh; }
@@ -156,16 +158,16 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
   .hero .lede { font-size: 16px; max-width: 36ch; }
   .light h2, .detail h2 { font-size: clamp(36px, 11vw, 52px); }
   /* the model owns the top of the screen; all copy sits on this panel below it */
-  .stage::before { background: radial-gradient(ellipse 58% 48% at 52% -6%, oklch(48% 0.006 255 / 0.8), oklch(28% 0.006 255 / 0.35) 55%, transparent 100%); }
-  .stage::after { content: ''; position: absolute; inset: 54svh 0 0 0; pointer-events: none;
-    background: linear-gradient(transparent, var(--bg) 64px); transition: opacity .3s; }
+  .beam { background: radial-gradient(ellipse 58% 48% at 50% -6%, oklch(48% 0.006 255 / 0.8), oklch(28% 0.006 255 / 0.35) 55%, transparent 100%); }
+  .panel { display: block; inset: 54svh 0 0 0; -webkit-mask-image: linear-gradient(transparent, #000 64px); mask-image: linear-gradient(transparent, #000 64px); transition: opacity .3s; }
   .step { top: auto; bottom: max(64px, env(safe-area-inset-bottom)); transform: translateY(16px); max-width: none; right: 0; }
   .meter { bottom: max(28px, env(safe-area-inset-bottom)); }
   @media (max-height: 720px) { .hero .hint { display: none; } }
   .light { justify-items: start; }
   .tracks { justify-items: stretch; padding-top: 70vh; padding-bottom: 8vh; }
   .tracks .col { position: relative; }
-  .tracks .col::before { content: ''; position: absolute; z-index: -1; inset: -60px calc(-1 * var(--pad)) 0; background: linear-gradient(transparent, var(--bg) 120px); }
+  .tracks .col::before { content: ''; position: absolute; z-index: -1; inset: -60px calc(-1 * var(--pad)) 0; background: linear-gradient(transparent, var(--day) 120px); transition: opacity .2s; }
+  .covered .tracks .col::before { opacity: 0; transition-delay: .6s; } /* the model has gone by then: the ground shows, and can darken for the close */
   .stage .fallback { inset: 88px 0 auto; margin: 0 auto; width: min(76vw, 38svh); }
   .pill .label { display: none; }
   .pill .short { display: inline; } /* a bare dot in a circle told no one what it was */
@@ -202,7 +204,7 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
 html:not(.ready) .turn, .past-model .turn { opacity: 0; visibility: hidden; }
 .exploring .stage { z-index: 40; }
 .exploring #gl { touch-action: none; }
-.exploring .stage::after, .exploring .turn, .exploring .spots { opacity: 0; }
+.exploring .panel, .exploring .turn, .exploring .spots { opacity: 0; }
 .exploring .turn { visibility: hidden; }
 .exploring main, .exploring header { opacity: 0; }
 .exploring .done { display: inline-flex; right: var(--pad); top: max(18px, env(safe-area-inset-top)); }
@@ -216,11 +218,14 @@ main, header { transition: opacity .25s; }
 </head>
 <body>
 <div class="stage" aria-hidden="true">
+  <div class="ground"><div class="night"></div><div class="beam"></div></div>
   <canvas id="gl"></canvas>
+  <div class="ground panel"><div class="night"></div></div>
   <img class="fallback" src="assets/front.jpg" alt="" loading="lazy">
 </div>
 
 <header>
+  <div class="ground scrim"><div class="night"></div></div>
   <a class="mark" href="#top" aria-label="ROVE, back to top">ROVE</a>
   <a class="pill" href="https://wa.me/12139511902" target="_blank" rel="noopener" aria-label="Ask us on WhatsApp"><i class="dot"></i><span class="label">Ask us on WhatsApp</span><span class="short">WhatsApp</span></a>
 </header>
@@ -319,7 +324,7 @@ const spotEls = [...document.querySelectorAll('.spot')]
 let view = null
 async function load() {
   try {
-    const { createScene } = await import('./scroll3d.js?v=47c4c8436b')
+    const { createScene } = await import('./scroll3d.js?v=8eb389a141')
     view = await createScene(canvas, { reduce })
     size()
     root.classList.add('ready')
@@ -341,7 +346,7 @@ function storyAt(y) {
 
 // captions for the unboxing, and the pinned words of the other sections: once let go they fade before they cross the model
 function captions(S) {
-  for (const p of pinned) p.el.style.opacity = Math.min(1, Math.max(0, 1 - (S - p.from) / (p.to - p.from)))
+  for (const p of pinned) p.el.style.opacity = Math.min(1, Math.max(0, 1 - (S - p.from) / (p.to - p.from))) * (p.el.parentElement.className === 'detail' ? ramp(S, 2.94, 3.03) : 1) // Up close comes up over the band: it shows once it is past it
   const u = S - 1
   // the meter belongs to the pinned panel: shown only while it is pinned, so it never rides up the screen with it
   meter.style.opacity = Math.min(1, Math.max(0, u / 0.03), Math.max(0, (1 - u) / 0.04))
@@ -409,6 +414,21 @@ function place(S) {
   }
 }
 
+// The light section, by story position: how dark the page is, how far the beam from above is up, how brightly the band's own
+// light glows. One after the other: the page dims as the band comes round, the beam finds it in its place, its light comes
+// on; and they leave in the opposite order. The close goes dark the same way and stays
+const ramp = (S, from, to) => { const x = Math.min(1, Math.max(0, (S - from) / (to - from))); return x * x * (3 - 2 * x) }
+const mood = (S) => ({
+  dusk: Math.max(ramp(S, 2.04, 2.3) - ramp(S, 2.74, 2.98), ramp(S, 4.7, 5.05)),
+  beam: Math.max(ramp(S, 2.2, 2.4) - ramp(S, 2.7, 2.86), ramp(S, 4.95, 5.3)),
+  glow: ramp(S, 2.27, 2.43) - ramp(S, 2.66, 2.8),
+})
+const nights = document.querySelectorAll('.night'), beam = document.querySelector('.beam'), scrim = document.querySelector('.scrim'), lit = {}
+const light = { // opacity of ready layers, so nothing is repainted as it changes
+  dusk(v) { for (const n of nights) n.style.opacity = v },
+  beam(v) { beam.style.opacity = v; scrim.style.opacity = 1 - v }, // nothing passes under the header while the beam is up, and it would cut the beam
+  glow(v) { document.querySelector('.light em').style.setProperty('--glow', v) },
+}
 let shown = 0, drawn = -1, last = performance.now()
 let narrow = false, fitted = '', posed = null
 let spotW = null // label widths, read once so the frame loop never forces layout
@@ -429,14 +449,16 @@ function frame(now) {
   if (shown !== drawn) { // the page itself only changes when the story moves
     drawn = shown
     captions(shown)
-    root.classList.toggle('dark', (shown > 1.985 && shown < 2.9) || shown > 4.9) // lights off for the light section and the close
+    const set = mood(shown)
+    for (const k in set) if (lit[k] !== set[k]) light[k](lit[k] = set[k])
+    root.classList.toggle('dark', set.dusk > 0.5)
     root.classList.toggle('past-model', shown > 4.05 && shown < 5) // the feature list covers the model: no Turn it there
   }
   const covered = narrow && shown > 4.3 && shown < 4.95 && !exploring
   root.classList.toggle('covered', covered)
   if (view && !covered) {
     const pose = reduce ? [shown, view.drag.yaw, view.drag.pitch, exploring, fitted].join() : now // reduced motion: nothing moves by itself, so draw only what changed
-    if (pose !== posed) { posed = pose; view.render(shown, reduce ? 0 : now / 1000, dt); place(shown) }
+    if (pose !== posed) { posed = pose; view.render(shown, reduce ? 0 : now / 1000, dt, mood(shown)); place(shown) }
   }
   requestAnimationFrame(frame)
 }

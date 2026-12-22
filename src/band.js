@@ -15,6 +15,7 @@ import {
   MeshPhysicalMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, RepeatWrapping, AdditiveBlending, DoubleSide,
 } from 'three'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
+import { strapCloths } from './cloth.js'
 
 // the loop's radius round its centre, as a0 + sum(ak cos kt + bk sin kt): 214 mm round, 61 x 73 mm
 const LOOP = [33.214, -7.868, -1.469, -2.345, 0.318, 1.242, -0.439, -0.613, -0.729]
@@ -227,64 +228,11 @@ function looseK(e, t) {
 
 // ---------------------------------------------------------------- textures
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
-function heightToNormal(hgt, w, h, strength) {
-  const c = canvas(w, h), ctx = c.getContext('2d'), img = ctx.createImageData(w, h)
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const l = hgt[y * w + ((x - 1 + w) % w)], r = hgt[y * w + ((x + 1) % w)]
-    const u = hgt[((y - 1 + h) % h) * w + x], d = hgt[((y + 1) % h) * w + x]
-    let nx = (l - r) * strength, ny = (d - u) * strength, nz = 1
-    const n = Math.hypot(nx, ny, nz); nx /= n; ny /= n; nz /= n
-    const k = (y * w + x) * 4
-    img.data[k] = (nx * 0.5 + 0.5) * 255; img.data[k + 1] = (ny * 0.5 + 0.5) * 255; img.data[k + 2] = (nz * 0.5 + 0.5) * 255; img.data[k + 3] = 255
-  }
-  ctx.putImageData(img, 0, 0); return c
-}
 function rand(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296) }
 function tex(c, aniso, srgb) {
   const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = aniso
   if (srgb) t.colorSpace = SRGBColorSpace
   return t
-}
-// 10 cords along u (19.3 mm) x 28 bumps across (17.4 mm), as on the product: each cord is a row of long lens-shaped
-// bumps of straight fibres, the bumps in line from cord to cord, near black between
-const WEAVE = { cords: 10, u: 19.3, bumps: 28, v: 17.4 }
-function wovenTextures(aniso) {
-  const w = 512, h = 512, hgt = new Float32Array(w * h), R = rand(7)
-  const fibre = Array.from({ length: h * WEAVE.cords }, () => R()), size = Array.from({ length: WEAVE.cords * WEAVE.bumps }, () => 0.86 + 0.14 * R())
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const cu = (x / w) * WEAVE.cords, ci = Math.floor(cu), a = (cu - ci) * 2 - 1 // -1..1 over the cord
-    const cv = (y / h) * WEAVE.bumps, bi = Math.floor(cv), b = (cv - Math.floor(cv)) * 2 - 1
-    const lens = 1 - Math.pow(Math.abs(a) / 0.86, 2.6) - Math.pow(Math.abs(b) / 0.94, 2) // a bump: long along the strap
-    hgt[y * w + x] = Math.sqrt(Math.max(0, lens)) * size[ci * WEAVE.bumps + bi] * (0.8 + 0.2 * fibre[ci * h + y])
-  }
-  const col = canvas(w, h), cx = col.getContext('2d'), img = cx.createImageData(w, h)
-  const rough = canvas(w, h), rx = rough.getContext('2d'), rimg = rx.createImageData(w, h)
-  for (let i = 0; i < w * h; i++) {
-    const v = hgt[i], g = 9 + 112 * Math.pow(v, 1.7)
-    img.data[i * 4] = g; img.data[i * 4 + 1] = g + 1; img.data[i * 4 + 2] = g + 3; img.data[i * 4 + 3] = 255
-    const r = 255 * (0.95 - 0.25 * v); rimg.data[i * 4] = rimg.data[i * 4 + 1] = rimg.data[i * 4 + 2] = r; rimg.data[i * 4 + 3] = 255
-  }
-  cx.putImageData(img, 0, 0); rx.putImageData(rimg, 0, 0)
-  return { map: tex(col, aniso, true), normal: tex(heightToNormal(hgt, w, h, 6), aniso), rough: tex(rough, aniso) }
-}
-function loopTextures(aniso) { // soft loop fabric: fine fuzz, no ribs
-  const w = 256, h = 256, hgt = new Float32Array(w * h), R = rand(3)
-  for (let i = 0; i < w * h; i++) hgt[i] = R()
-  for (let k = 0; k < 2; k++) for (let i = 0; i < w * h; i++) hgt[i] = (hgt[i] + hgt[(i + 1) % (w * h)] + hgt[(i + w) % (w * h)]) / 3
-  const col = canvas(w, h), cx = col.getContext('2d'), img = cx.createImageData(w, h)
-  for (let i = 0; i < w * h; i++) { const g = 22 + 40 * hgt[i]; img.data[i * 4] = g; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = g + 3; img.data[i * 4 + 3] = 255 }
-  cx.putImageData(img, 0, 0)
-  return { map: tex(col, aniso, true), normal: tex(heightToNormal(hgt, w, h, 3), aniso) }
-}
-function bindingTexture(aniso) { // grey tape, an open basket weave: upright strands over cross bars, dark eyes between (1.9 mm square)
-  const w = 128, h = 128, c = canvas(w, h), x = c.getContext('2d')
-  x.fillStyle = '#1b1c1f'; x.fillRect(0, 0, w, h)
-  for (let r = 0; r < 4; r++) for (let k = -1; k < 5; k++) {
-    const cx = k * 32 + (r % 2) * 16, cy = r * 32
-    x.fillStyle = '#4c4e53'; x.fillRect(cx - 1, cy + 2, 34, 17) // cross bar
-    x.fillStyle = '#616369'; x.beginPath(); x.roundRect(cx + 7, cy + 13, 18, 25, 6); x.fill() // strand passing over
-  }
-  return tex(c, aniso, true)
 }
 function haloTexture() { // round falloff on black, for additive light
   const c = canvas(64, 64), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32)
@@ -364,15 +312,7 @@ function vertexNormals(geo) {
 export async function buildBand(aniso = 8) {
   const group = new Group()
   const turned = () => { const g = new Group(); g.rotation.x = Math.PI; return g } // from the sums' upside-down frame (see the top)
-  const woven = wovenTextures(aniso), loop = loopTextures(aniso)
-  const tile = (t, u, v) => { t.repeat.set(1 / u, 1 / v); return t }
-  for (const t of [woven.map, woven.normal, woven.rough]) tile(t, WEAVE.u, WEAVE.v)
-  for (const t of [loop.map, loop.normal]) tile(t, 12, 12)
-  const bindingMap = tile(bindingTexture(aniso), 1.9, 1.9)
-
-  const mWoven = new MeshPhysicalMaterial({ map: woven.map, normalMap: woven.normal, normalScale: new Vector2(1.1, 1.1), roughnessMap: woven.rough, roughness: 1, specularIntensity: 0.45, envMapIntensity: 0.55 })
-  const mLoop = new MeshPhysicalMaterial({ map: loop.map, normalMap: loop.normal, normalScale: new Vector2(0.5, 0.5), roughness: 0.96, specularIntensity: 0.3, envMapIntensity: 0.4 })
-  const mBind = new MeshStandardMaterial({ map: bindingMap, roughness: 0.88, envMapIntensity: 0.5 })
+  const { woven: mWoven, tape: mBind, loop: mLoop } = strapCloths(aniso)
   const brushed = brushedTexture(aniso)
   // black anodized aluminium: a dark satin coat over metal, brushed along the bars
   const metal = (o = {}) => new MeshPhysicalMaterial({ color: 0x1b1c1f, metalness: 0.85, roughness: 0.42, anisotropy: 0.5, anisotropyMap: brushed, envMapIntensity: 0.6, ...o })
