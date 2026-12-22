@@ -1,12 +1,12 @@
 // The ROVE stage: one three.js scene behind the whole landing page, driven by a story position.
-//   S 0..1 hero (closed box)   1..2 unboxing   2..3 the light   3..4 detail   4..5 what it tracks
+//   S 0..1 hero (closed box)   1..2 unboxing   2..3 the light   3..4 detail   4..5 what it tracks   5..6 the close
 // drag.yaw / drag.pitch (degrees, set by the page) orbit the camera around whatever is on screen
-// Unboxing: lid lifts, the pod's carton is pulled out of the tray, the strap springs up from the
+// Unboxing: lid lifts, the pod's carton is pulled out of the tray, the strap rises from the
 // compartment underneath, the pod meets it, the strap threads through and curls shut.
 // Units are millimetres. The box art is the original artwork.
 import {
   WebGLRenderer, WebGLRenderTarget, Scene, PerspectiveCamera, Group, Mesh, Vector3, Quaternion, Matrix4, Euler,
-  BoxGeometry, Box3, PlaneGeometry, ShapeGeometry, Shape, Path, MeshStandardMaterial, ShadowMaterial,
+  BoxGeometry, Box3, CubicBezierCurve3, PlaneGeometry, ShapeGeometry, Shape, Path, MeshStandardMaterial, ShadowMaterial,
   MeshBasicMaterial, DirectionalLight, HemisphereLight, PMREMGenerator, CanvasTexture,
   SRGBColorSpace, ACESFilmicToneMapping, PCFShadowMap, BackSide, DoubleSide, MathUtils,
 } from 'three'
@@ -17,14 +17,13 @@ import { boxArt } from './boxart.js'
 const LID = { w: 120, h: 35, wall: 1.6 }
 const TRAY = { w: 116, h: 30 }
 const CUT = { x: 2.0, z: 4.9, w: 61, d: 33.6 } // the cut-out in the tray top, mm (the inside art draws its rim)
-const CURL_COIL = 1.5, CURL_OPEN = 0.6 // relaxed curl, as it comes out of the box; it keeps this curl while it threads, open enough that the buckle end misses the pod
+const CURL_COIL = 1.8, CURL_OPEN = 0.62 // relaxed curl, as it comes out of the box; it keeps this curl while it threads, open enough that the buckle end misses the pod
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
 const lerp = MathUtils.lerp
 const seg = (q, a, b) => clamp((q - a) / (b - a))
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
-const out = (t) => 1 - Math.pow(1 - t, 4)
-const spring = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.exp(-6 * t) * Math.cos(9 * t)) // one overshoot, settles
+const even = (t) => t * t * (3 - 2 * t) // for the strapping: close to the scroll's own pace, only the ends softened
 const v3 = (x, y, z) => new Vector3(x, y, z)
 const lerpV = (a, b, t) => a.clone().lerp(b, t)
 
@@ -127,7 +126,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
   const relief = band.strap.material.filter((m) => m.normalMap).map((m) => [m, m.normalScale.x])
   const Rflat = new Quaternion().setFromEuler(new Euler(0, 0, -Math.PI / 2)) // strap along +X, pod face up
   const HOLE = v3(CUT.x, 0, CUT.z)
-  // where the pod sits when the strap has sprung open: worked out once from the strap's own shape
+  // where the pod sits when the strap has opened: worked out once from the strap's own shape
   band.setStrap(CURL_OPEN, clear, 0, 0)
   const popAnchor = band.strapCenter(new Vector3())
   const POP_TOP = 130
@@ -140,6 +139,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
   const popPos = (rise, anchor) => HOLE.clone().add(v3(0, rise, 0)).sub(anchor.clone().applyQuaternion(Rflat))
   const podAtPopEnd = band.podCenter.clone().applyQuaternion(Rflat).add(popPos(POP_TOP, popAnchor))
   const SHOW = v3(0, 150, 0)                    // where the finished band is presented
+  const BAND = v3(-6, 150, 0)                   // its middle
   const podShow = SHOW.clone().add(band.podCenter) // band frame centred on its loop
 
   // ---- the pod's carton, sized from the pod itself (it is curved, so taller than it looks)
@@ -147,7 +147,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
   const podBox = new Box3().setFromObject(band.pod), podSize = podBox.getSize(new Vector3()), podMid = podBox.getCenter(new Vector3())
   const podFromMid = band.podCenter.clone().applyQuaternion(Rflat).sub(podMid) // pod centre relative to its box centre
   const t = 0.9, gap = 1
-  const cw = podSize.x + 2 * (t + gap), cd = Math.min(podSize.z + 2 * (t + gap), CUT.d - 1), ch = podSize.y + t + 1.2
+  const cw = Math.max(podSize.x + 2 * (t + gap), CUT.w - 7), cd = Math.min(Math.max(podSize.z + 2 * (t + gap), CUT.d - 3), CUT.d - 1), ch = podSize.y + t + 1.2 // it fills the cut-out; the pod sits in the middle, as in the print
   const carton = new Group(); box.add(carton)
   const slab = (w, h, d, x, y, z) => { const m = new Mesh(new BoxGeometry(w, h, d), card); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; carton.add(m) }
   slab(cw, t, cd, 0, t / 2, 0)
@@ -161,8 +161,8 @@ export async function createScene(canvas, { reduce = false } = {}) {
   // pod stations: shown front and centre (forward of the strap in z) while the strap rises, then over the strap and
   // down onto its end. podAtPopEnd is the pod's place on the risen strap, where its face points straight up, so
   // coming down onto it from above meets nothing. ASIDE is only a framing point for the camera
-  const PRESENT = v3(0, 100, 40), ASIDE = v3(-125, 105, 40)
-  const OVER_END = podAtPopEnd.clone().add(v3(0, 25, 0))
+  const PRESENT = v3(0, 100, 40), ASIDE = v3(60, 105, 40)
+  const OVER = new CubicBezierCurve3(PRESENT, v3(PRESENT.x, podAtPopEnd.y + 40, PRESENT.z), podAtPopEnd.clone().add(v3(0, 60, 10)), podAtPopEnd)
   const STRAP_TOP = HOLE.clone().add(v3(0, POP_TOP, 0))
 
   const drag = { yaw: 0, pitch: 0 }
@@ -176,8 +176,8 @@ export async function createScene(canvas, { reduce = false } = {}) {
     // an unseen shadow brings the lights to the stage's own set (two, one with a shadow), so the band's shaders are built once for both
     k.castShadow = true; k.shadow.intensity = 0; k.shadow.mapSize.set(16, 16)
     shot.add(k, r, new HemisphereLight(0xd0d4da, 0x202226, 0.4), band.group)
-    const a = MathUtils.degToRad(150), e = MathUtils.degToRad(20), d = 170
-    cam.position.set(-3 + d * Math.cos(e) * Math.cos(a), d * Math.sin(e), d * Math.cos(e) * Math.sin(a)); cam.lookAt(-3, 0, 0)
+    const a = MathUtils.degToRad(147), e = MathUtils.degToRad(-4), d = 222 // the product photo's angle and tilt
+    cam.position.set(-7 + d * Math.cos(e) * Math.cos(a), d * Math.sin(e), d * Math.cos(e) * Math.sin(a)); cam.lookAt(-7, 0, 0); cam.rotateZ(MathUtils.degToRad(20))
     await renderer.compileAsync(shot, cam)
     renderer.setSize(px, px, false); renderer.render(shot, cam)
     const c = document.createElement('canvas'); c.width = c.height = px
@@ -246,63 +246,75 @@ export async function createScene(canvas, { reduce = false } = {}) {
     [1.0, v3(0, 30, 0), 66, 32, 430, 0.15],
     [1.06, v3(0, 50, 0), 74, 40, 400, 0.15],
     [1.2, v3(0, 66, 10), 82, 36, 330, 0.15],
-    [1.27, PRESENT, 82, 12, 250, 0.15],
-    [1.32, PRESENT, 86, 10, 240, 0.15],
-    [1.4, ASIDE.clone().lerp(STRAP_TOP, 0.55).setY(105), 86, 18, 560, 0.15],
-    [1.47, podAtPopEnd.clone().lerp(STRAP_TOP, 0.4), 90, 18, 430, 0.15], // threading 1.45 to 1.65
-    [1.65, podAtPopEnd.clone().lerp(STRAP_TOP, 0.4), 94, 20, 420, 0.15],
-    [1.75, podAtPopEnd.clone().lerp(podShow, 0.5), 110, 20, 360, 0.15], // wrap 1.65 to 1.79, pull to 1.87, fold to 1.95
-    [1.95, v3(0, 150, 0), 128, 16, 270, 0.15],
-    [2.0, v3(0, 150, 0), 128, 16, 260, 0.15],
-    [2.34, v3(-8, 148, 0), 42, 10, 215, -0.17], // round to the inside of the pod, where the light is
-    [2.75, v3(-8, 148, 0), 36, 12, 210, -0.17],
-    [3.06, v3(0, 150, 0), 46, 12, 245, 0.0], // detail: the sensor side first, then round to the front
-    [3.26, v3(0, 150, 0), 50, 12, 245, 0.0],
-    [3.48, v3(0, 150, 0), 128, 16, 245, 0.0],
-    [3.66, v3(0, 150, 0), 132, 16, 245, 0.0],
-    [4.0, v3(0, 150, 0), 140, 18, 280, -0.2],
-    [5.0, v3(0, 150, 0), 150, 22, 300, -0.2],
+    [1.27, PRESENT, 82, 12, 225, 0.15],
+    [1.3, PRESENT, 85, 11, 218, 0.15],
+    [1.41, ASIDE.clone().lerp(STRAP_TOP, 0.55).setY(118), 86, 18, 640, 0.15],
+    [1.47, podAtPopEnd.clone().add(v3(10, -42, 0)), 90, 18, 520, 0.15], // threading 1.45 to 1.65
+    [1.63, podAtPopEnd.clone().add(v3(4, -42, 0)), 94, 20, 500, 0.15],
+    [1.72, podAtPopEnd.clone().lerp(podShow, 0.4).add(v3(10, 0, 0)), 104, 19, 470, 0.15],
+    [1.8, BAND, 116, 17, 390, 0.15], // wrap 1.65 to 1.79, pull to 1.87, fold to 1.95
+    [1.95, BAND, 132, 14, 325, 0.15],
+    [2.0, BAND, 132, 14, 315, 0.15],
+    [2.34, BAND, 42, 10, 262, -0.17], // round to the inside of the pod, where the light is
+    [2.75, BAND, 36, 12, 256, -0.17],
+    [3.06, BAND, 46, 12, 300, 0.0], // detail: the sensor side first, then round to the front
+    [3.26, BAND, 50, 12, 300, 0.0],
+    [3.48, BAND, 136, 12, 300, 0.0],
+    [3.66, BAND, 140, 10, 300, 0.0],
+    [4.0, BAND, 146, 8, 335, -0.2],
+    [4.9, BAND, 150, 9, 345, -0.2],
+    [5.3, BAND, 150, 4, 285, -0.17], // the close: the finished band, face on
+    [6.0, BAND, 156, 2, 278, -0.17],
   ]
+  // one unbroken move through the keys: a cubic through each, its speed carried over from key to key (the harmonic mean
+  // of the slopes either side, so it never overshoots a key or stops at one it is passing)
+  const track = keys.map(([S, t, ...rest]) => [S, t.x, t.y, t.z, ...rest])
+  const slope = (i, c) => (track[i + 1][c] - track[i][c]) / (track[i + 1][0] - track[i][0])
+  const pace = track.map((k, i) => k.map((_, c) => {
+    if (!c || !i || i === track.length - 1) return 0
+    const a = slope(i - 1, c), b = slope(i, c)
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b)
+  }))
   function camAt(S) {
-    let i = 0; while (i < keys.length - 2 && S > keys[i + 1][0]) i++
-    const a = keys[i], b = keys[i + 1], k = ease(seg(S, a[0], b[0]))
-    return [lerpV(a[1], b[1], k), lerp(a[2], b[2], k), lerp(a[3], b[3], k), lerp(a[4], b[4], k), lerp(a[5], b[5], k)]
+    let i = 0; while (i < track.length - 2 && S > track[i + 1][0]) i++
+    const h = track[i + 1][0] - track[i][0], x = clamp((S - track[i][0]) / h), y = 1 - x
+    const v = track[i].map((a, c) => a * y * y * (1 + 2 * x) + track[i + 1][c] * x * x * (1 + 2 * y) + h * x * y * (pace[i][c] * y - pace[i + 1][c] * x))
+    return [v3(v[1], v[2], v[3]), v[4], v[5], v[6], v[7]]
   }
 
   function render(S, time, dt = 1 / 60) {
     const u = clamp(S - 1)                     // unboxing progress
-    const lift = out(seg(u, 0, 0.07))
-    const away = ease(seg(u, 0.05, 0.14))
+    const lift = even(seg(u, 0, 0.085))
+    const away = even(seg(u, 0.05, 0.16))
     const pull = ease(seg(u, 0.09, 0.2))      // carton out of the tray
     const podUp = ease(seg(u, 0.18, 0.27))    // pod out of the carton, to be shown
     const cartonGone = ease(seg(u, 0.24, 0.34))
     // no pause: the pod goes straight over the rising strap and threading starts as it arrives
-    const pop = seg(u, 0.34, 0.46)            // strap rises out of its compartment, curled
+    const pop = even(seg(u, 0.325, 0.45))     // strap rises out of its compartment, curled
     const sink = ease(seg(u, 0.42, 0.54))     // empty box leaves
-    const back1 = ease(seg(u, 0.36, 0.41)), back2 = ease(seg(u, 0.41, 0.43)), back3 = ease(seg(u, 0.43, 0.45)) // pod: up, over, down onto the end
-    const thread = ease(seg(u, 0.45, 0.65))   // strap slides through the still pod
+    const over = even(seg(u, 0.355, 0.45))    // pod: one arc up and over the strap, down onto its end
+    const thread = even(seg(u, 0.445, 0.63))  // strap slides through the still pod
     // phones: the box slides out sideways once the strap is clear of it (sinking, it would pass under the copy panel)
     const leave = narrow ? ease(seg(u, 0.36, 0.44)) : 0
-    const wrap = ease(seg(u, 0.65, 0.79))     // wraps closed from the pod out into a loose loop, the end just short of the buckle
-    const cinch = ease(seg(u, 0.79, 0.87))    // the end is pulled through the buckle's slot and the loop tightens
-    const F0 = 0.87, F1 = 0.95
-    const fold = ease(seg(u, F0, F1))         // then the end rolls over and lies flush along the loop
-    const light = clamp(S - 2), detail = clamp(S - 3), rest = clamp(S - 4)
+    const wrap = even(seg(u, 0.6, 0.775))     // the two ends come together into one round loop, starting as the last of the strap slides home
+    const cinch = even(seg(u, 0.775, 0.94))     // the end goes through the slot, round the rim and back up, lying on the strap; pulling it tightens the loop
+    const fold = even(seg(u, 0.925, 0.965))      // and its tip is pressed flat
+    const light = clamp(S - 2), rest = clamp(S - 4)
 
     // hero: the closed box turns slowly
     const idle = S < 1.2 ? 1 - seg(S, 0.9, 1.15) : 0
-    box.rotation.y = idle * (0.25 * Math.sin(time * 0.35) - 0.35)
+    box.rotation.y = idle * (0.1 * Math.sin(time * 0.3) - 0.35)
     box.position.set(300 * leave, -320 * sink, 0)
 
     // lid lifts, tilts and drifts away up and back
     lid.position.set(lerp(0, -70, away), lerp(0, 120, lift) + 260 * away, lerp(0, -160, away))
-    lid.rotation.set(MathUtils.degToRad(-6 * lift - 20 * away), MathUtils.degToRad(10 * lift), MathUtils.degToRad(4 * lift + 14 * away))
+    lid.rotation.set(MathUtils.degToRad(-14 * away), 0, MathUtils.degToRad(6 * away))
     lid.visible = away < 0.999
 
     // carton lifts straight up by its tab until clear of the tray, then tilts away; later it leaves
     const side = ease(seg(pull, 0.45, 1))
     carton.position.copy(CARTON_HOME).add(v3(-40 * side - 260 * cartonGone, 64 * pull - 120 * cartonGone, 30 * cartonGone))
-    carton.rotation.set(MathUtils.degToRad(8 * side), 0, MathUtils.degToRad(-10 * side + 40 * cartonGone))
+    carton.rotation.set(MathUtils.degToRad(8 * side), 0, MathUtils.degToRad(-8 * side))
     carton.visible = cartonGone < 0.999
     carton.updateMatrixWorld(true)
 
@@ -313,22 +325,17 @@ export async function createScene(canvas, { reduce = false } = {}) {
     const lifted = seatW.clone().addScaledVector(upC, podSize.y + 6)
     const shown = new Quaternion().setFromEuler(new Euler(MathUtils.degToRad(24), 0, 0)).premultiply(Rflat) // face tipped to camera
     podFree.p.copy(seatW).lerp(lifted, ease(seg(podUp, 0, 0.45))).lerp(PRESENT, ease(seg(podUp, 0.35, 1)))
-      .lerp(OVER_END.clone().setZ(PRESENT.z), back1).lerp(OVER_END, back2).lerp(podAtPopEnd, back3)
-    podFree.q.copy(tmpQ).multiply(Rflat).slerp(shown, ease(seg(podUp, 0.35, 1))).slerp(Rflat, back1)
+    if (over) podFree.p.copy(OVER.getPoint(over))
+    podFree.q.copy(tmpQ).multiply(Rflat).slerp(shown, ease(seg(podUp, 0.35, 1))).slerp(Rflat, Math.min(1, over * 1.6))
 
-    // strap: coiled below the carton, springs up and open, then threads and curls shut
-    const curlNow = pop <= 0 ? CURL_COIL : lerp(CURL_COIL, CURL_OPEN, out(pop))
+    // strap: coiled below the carton, rises as it uncurls, then threads and closes
+    const curlNow = pop <= 0 ? CURL_COIL : lerp(CURL_COIL, CURL_OPEN, pop)
     const threadNow = lerp(clear, 0, thread)
-    // fabric: a soft travelling give while the strap is out and moving, gone once the band is closed
-    // (gone by the time the end meets the buckle, which it has to hit exactly)
-    const flex = u > 0.3 && u < F1 ? (0.0025 + 0.006 * (Math.sin(Math.PI * pop) + Math.sin(Math.PI * thread) + Math.sin(Math.PI * wrap))) * (1 - wrap) : 0
-    // packed with the end straight, carrying on the coil's spiral; it rolls over once the loop is closed
-    const foldNow = wrap > 0 || thread > 0 ? fold : 0
-    band.setStrap(curlNow, threadNow, foldNow, wrap, reduce ? 0 : flex, time * 2.4, wrap < 1 ? 1 - ease(Math.min(1, wrap / 0.6)) : cinch) // slack comes in as it wraps, all of it before the end nears the buckle
+    band.setStrap(curlNow, threadNow, fold, wrap, cinch)
     // packed under the carton: it shows once the carton's floor has lifted above it, so lifting the carton reveals it
     band.strap.visible = band.buckle.visible = 64 * pull > ch - 1.3 || S >= 2
     if (thread === 0 && pop < 1) { // strap anchored by its centre over the hole, rising
-      placeGroup(Rflat, band.strapCenter(tmpV), HOLE.clone().add(v3(0, lerp(POP_FROM, POP_TOP, spring(pop)), 0)))
+      placeGroup(Rflat, band.strapCenter(tmpV), HOLE.clone().add(v3(0, lerp(POP_FROM, POP_TOP, pop), 0)))
       placePod(podFree.p, podFree.q, 0)
     } else { // anchored by the pod, which stays put while the strap slides through; then the closed band rises
       const q = Rflat.clone().slerp(new Quaternion(), wrap)
@@ -338,14 +345,13 @@ export async function createScene(canvas, { reduce = false } = {}) {
 
     // after the unboxing: the finished band, presented; turned for the light; draggable for detail
     if (S >= 2) {
-      const spin = MathUtils.degToRad(18 * rest * Math.sin(time * 0.3))
-      const sway = ease(seg(light, 0, 0.3)) * (1 - detail)
-      const q = new Quaternion().setFromEuler(new Euler(0, spin + 0.12 * Math.sin(time * 0.5) * sway, 0))
-      placeGroup(q, new Vector3(), SHOW.clone().add(v3(0, 2 * Math.sin(time * 0.8) * sway, 0)))
+      const spin = MathUtils.degToRad(12 * rest * Math.sin(time * 0.25))
+      const q = new Quaternion().setFromEuler(new Euler(0, spin, 0))
+      placeGroup(q, new Vector3(), SHOW)
       band.pod.position.set(0, 0, 0); band.pod.quaternion.identity()
     }
     // green light pulses while we look at it
-    const pulse = light > 0.15 && light < 0.95 ? 0.55 + 0.45 * Math.max(0, Math.sin(time * 4.2)) : 0.35
+    const pulse = light > 0.15 && light < 0.95 ? 0.75 + 0.25 * Math.sin(time * 1.6) : 0.35
     band.led.material.color.setRGB(0.02, 0.35 + 0.6 * pulse, 0.2)
     band.halo.material.opacity = pulse * 0.9
     box.visible = S < 1.9 && leave < 0.999

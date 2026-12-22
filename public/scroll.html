@@ -54,7 +54,8 @@ a { color: inherit; }
 .covered #gl { opacity: 0; } /* phones: the feature list lies over the model */
 .stage .fallback { display: none; position: absolute; inset: 0 var(--pad) 0 auto; margin: auto 0; width: min(38vw, 520px); height: auto; }
 :root.dark { --bg: oklch(13% 0.006 255); --ink: oklch(95% 0.004 255); --mute: oklch(70% 0.008 255); --line: oklch(95% 0.004 255 / 0.14); --green: var(--led); }
-.nogl .stage .fallback { display: block; }
+.nogl .stage .fallback { display: block; transition: opacity .3s; }
+.past-model .stage .fallback { opacity: 0; }
 
 header { position: fixed; z-index: 20; inset: 0 0 auto 0; display: flex; justify-content: space-between; align-items: center;
   padding: max(18px, env(safe-area-inset-top)) var(--pad) 18px; }
@@ -92,7 +93,7 @@ p { text-wrap: pretty; }
 .hint { display: flex; align-items: center; gap: 12px; color: var(--mute); font-size: 13px; }
 
 /* unboxing: captions held in place while the scene plays */
-.unbox { height: 560vh; }
+.unbox { height: 620vh; }
 .unbox .in { position: sticky; top: 0; height: 100vh; height: 100svh; }
 .step { position: absolute; left: 0; top: 50%; max-width: 420px; opacity: 0; transform: translateY(calc(-50% + 16px)); will-change: opacity, transform; }
 .step b { display: block; font-size: 13px; font-weight: 600; letter-spacing: 0.18em; color: var(--mute); margin-bottom: 18px; font-variant-numeric: tabular-nums; }
@@ -108,6 +109,9 @@ p { text-wrap: pretty; }
 .light h2 { font-size: clamp(44px, 6.4vw, 104px); }
 .light h2 em { font-style: normal; color: var(--green); }
 .light p { margin-top: 24px; }
+/* the end: lights down on the finished band */
+.close { height: 150vh; }
+.close .cta { margin-top: 32px; }
 
 /* detail: drag to turn, labels follow the model */
 .detail { height: 280vh; }
@@ -132,8 +136,10 @@ p { text-wrap: pretty; }
 .tracks .col { width: min(100%, 640px); }
 .tracks h2 { font-size: clamp(40px, 5vw, 80px); margin-bottom: 40px; }
 .tracks ol { list-style: none; }
-.tracks li { padding: 20px 0; border-top: 1px solid var(--line);
+.tracks li { display: grid; grid-template-columns: 1.7em 1fr; align-items: center; padding: 20px 0; border-top: 1px solid var(--line);
   font-size: clamp(26px, 3.2vw, 46px); font-weight: 560; font-stretch: 112%; letter-spacing: -0.01em; line-height: 1.1; }
+/* the box's own icons */
+.tracks svg { width: 0.98em; height: 0.98em; overflow: visible; fill: none; stroke: currentColor; stroke-width: 0.045; stroke-linecap: round; stroke-linejoin: round; }
 .tracks li:last-child { border-bottom: 1px solid var(--line); }
 .tracks .box { margin-top: 36px; color: var(--mute); max-width: 44ch; }
 
@@ -234,8 +240,8 @@ main, header { transition: opacity .25s; }
       <div class="step" data-a="0" data-b="0.12"><b>01</b><h2>Lift the lid</h2><p>The band is packed in two layers.</p></div>
       <div class="step" data-a="0.12" data-b="0.34"><b>02</b><h2>The pod comes out first</h2><p>It has its own carton. Pull the tab to lift it out.</p></div>
       <div class="step" data-a="0.34" data-b="0.45"><b>03</b><h2>The strap is underneath</h2><p>It's woven, ribbed on the outside, with soft loop fabric against your skin.</p></div>
-      <div class="step" data-a="0.45" data-b="0.65"><b>04</b><h2>Thread it through</h2><p>The strap slides through both end bars of the pod.</p></div>
-      <div class="step" data-a="0.65" data-b="1.04"><b>05</b><h2>Close the loop</h2><p>Pull the end through the buckle and fold it back.</p></div>
+      <div class="step" data-a="0.45" data-b="0.62"><b>04</b><h2>Thread it through</h2><p>The strap slides through both end bars of the pod.</p></div>
+      <div class="step" data-a="0.62" data-b="1.04"><b>05</b><h2>Close the loop</h2><p>Pull the end through the buckle and fold it back.</p></div>
       <div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     </div>
   </section>
@@ -263,14 +269,22 @@ main, header { transition: opacity .25s; }
     <div class="col">
       <h2>What it tracks</h2>
       <ol>
-        <li>Heart health</li>
-        <li>Sleep insights</li>
-        <li>Activity tracking</li>
-        <li>Mood tracking</li>
-        <li>Blood oxygen</li>
-        <li>Respiratory rate</li>
+        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0 0.4C-0.3 0.18 -0.5 0 -0.48 -0.17C-0.46 -0.42 -0.12 -0.48 0 -0.24C0.12 -0.48 0.46 -0.42 0.48 -0.17C0.5 0 0.3 0.18 0 0.4"/><path d="M-0.4 0.02L-0.16 0.02L-0.09 -0.16L0.02 0.2L0.1 -0.04L0.16 0.02L0.4 0.02"/></svg>Heart health</li>
+        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0.3951 0.1426A0.42 0.42 0 0 1 -0.328 0.2624A0.42 0.42 0 0 1 -0.0524 -0.4167L-0.0524 -0.4167A0.36 0.36 0 0 0 0.3951 0.1426Z"/></svg>Sleep insights</li>
+        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0.28 -0.38A0.08 0.08 0 0 1 0.12 -0.38A0.08 0.08 0 0 1 0.28 -0.38"/><path d="M0.12 -0.22L-0.04 0.08M0.1 -0.18L0.24 -0.04L0.38 -0.1M0.1 -0.18L-0.1 -0.2L-0.22 -0.06M-0.04 0.08L0.16 0.2L0.12 0.42M-0.04 0.08L-0.18 0.28L-0.42 0.24"/></svg>Activity tracking</li>
+        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0.42 0A0.42 0.42 0 0 1 -0.42 0A0.42 0.42 0 0 1 0.42 0"/><path d="M0.1773 0.1325A0.21 0.21 0 0 1 -0.1773 0.1325"/><path d="M-0.1 -0.1A0.04 0.04 0 0 1 -0.18 -0.1A0.04 0.04 0 0 1 -0.1 -0.1" fill="currentColor" stroke="none"/><path d="M0.18 -0.1A0.04 0.04 0 0 1 0.1 -0.1A0.04 0.04 0 0 1 0.18 -0.1" fill="currentColor" stroke="none"/></svg>Mood tracking</li>
+        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0 -0.46C0.12 -0.26 0.34 -0.06 0.34 0.14L0.34 0.14A0.34 0.34 0 0 1 -0.34 0.14C-0.34 -0.06 -0.12 -0.26 0 -0.46"/><text x="-0.05" y="0.28" font-size="0.26" font-weight="600" text-anchor="middle" fill="currentColor" stroke="none">O</text><text x="0.08" y="0.32" font-size="0.15" font-weight="600" text-anchor="middle" fill="currentColor" stroke="none">2</text></svg>Blood oxygen</li>
+        <li><svg viewBox="-.52 -.52 1.04 1.04" aria-hidden="true"><path d="M0 -0.46L0 -0.06L-0.12 0.06M0 -0.06L0.12 0.06"/><path d="M-0.08 -0.22C-0.3 -0.3 -0.46 0 -0.44 0.3C-0.43 0.44 -0.2 0.44 -0.09 0.34L-0.08 -0.22"/><path d="M0.08 -0.22C0.3 -0.3 0.46 0 0.44 0.3C0.43 0.44 0.2 0.44 0.09 0.34L0.08 -0.22"/></svg>Respiratory rate</li>
       </ol>
-      <p class="box">The box is 120 × 120 × 35 mm. The pod sits in its own carton, with the strap packed underneath.</p>
+      <p class="box">The pod sits in its own carton, with the strap packed underneath.</p>
+    </div>
+  </section>
+
+  <section class="light close" data-s="5">
+    <div class="in">
+      <h2>Questions?<br>Message us</h2>
+      <p class="lede">We answer on WhatsApp.</p>
+      <a class="cta" href="https://wa.me/12139511902" target="_blank" rel="noopener"><i class="dot"></i>Ask us on WhatsApp</a>
     </div>
   </section>
 
@@ -305,7 +319,7 @@ const spotEls = [...document.querySelectorAll('.spot')]
 let view = null
 async function load() {
   try {
-    const { createScene } = await import('./scroll3d.js?v=ad47bc8084')
+    const { createScene } = await import('./scroll3d.js?v=a14c9909d0')
     view = await createScene(canvas, { reduce })
     size()
     root.classList.add('ready')
@@ -318,7 +332,7 @@ const unbox = document.querySelector('.unbox')
 const measure = () => {
   tops = [...anchors.map((a) => a.getBoundingClientRect().top + scrollY), document.documentElement.scrollHeight - innerHeight]
   tops[2] = unbox.getBoundingClientRect().bottom + scrollY - innerHeight // the unboxing ends where its captions stop being pinned
-  pinned = [...document.querySelectorAll('.hero, .light, .detail')].map((el) => { const y = el.getBoundingClientRect().bottom + scrollY - el.firstElementChild.offsetHeight; return { el: el.firstElementChild, from: storyAt(y + innerHeight * 0.05), to: storyAt(y + innerHeight * 0.35) } })
+  pinned = [...document.querySelectorAll('.hero, .light:not(.close), .detail')].map((el) => { const y = el.getBoundingClientRect().bottom + scrollY - el.firstElementChild.offsetHeight; return { el: el.firstElementChild, from: storyAt(y + innerHeight * 0.05), to: storyAt(y + innerHeight * 0.35) } })
 }
 function storyAt(y) {
   for (let i = 0; i < tops.length - 1; i++) if (y < tops[i + 1]) return i + Math.max(0, (y - tops[i]) / (tops[i + 1] - tops[i]))
@@ -401,7 +415,7 @@ let spotW = null // label widths, read once so the frame loop never forces layou
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now
   const target = storyAt(scrollY)
-  shown += (target - shown) * (1 - Math.exp(-dt * (reduce ? 30 : 9)))
+  shown += (target - shown) * (1 - Math.exp(-dt * (reduce ? 30 : 6.5))) // glides after the scroll
   if (Math.abs(target - shown) < 1e-4) shown = target
   if (view && !drag.on) { // let go: glide on in explore mode; otherwise a damped spring back to the story's framing
     for (const k of ['yaw', 'pitch']) {
@@ -415,10 +429,10 @@ function frame(now) {
   if (shown !== drawn) { // the page itself only changes when the story moves
     drawn = shown
     captions(shown)
-    root.classList.toggle('dark', shown > 1.95 && shown < 2.9) // lights off for the light section
-    root.classList.toggle('past-model', shown > 4.05) // the feature list covers the model: no Turn it there
+    root.classList.toggle('dark', (shown > 1.985 && shown < 2.9) || shown > 4.9) // lights off for the light section and the close
+    root.classList.toggle('past-model', shown > 4.05 && shown < 5) // the feature list covers the model: no Turn it there
   }
-  const covered = narrow && shown > 4.5 && !exploring
+  const covered = narrow && shown > 4.3 && shown < 4.95 && !exploring
   root.classList.toggle('covered', covered)
   if (view && !covered) {
     const pose = reduce ? [shown, view.drag.yaw, view.drag.pitch, exploring, fitted].join() : now // reduced motion: nothing moves by itself, so draw only what changed

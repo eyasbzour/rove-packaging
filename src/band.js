@@ -1,41 +1,53 @@
-// The ROVE band, rebuilt from the product photo and the img2threejs spec (rove-work/band-photo).
-// Units are millimetres. The closed loop lies in the XY plane, the strap's width runs along Z.
+// The ROVE band, measured off the product photo (rove-work/band-photo/ref.png): tools/photofit.py solves the photo's
+// camera and the loop's shape, photomeasure.py reads the parts in mm. The pod's plan (frame, opening, flared body, weave) is off the factory's straight-on
+// view, 33 px a mm. Scale: the box maker's cut-out for the pod, 30 x 44.5 mm.
+// The closed loop lies in the XY plane, the strap's width runs along Z, the pod is toward -X.
 //
 // The strap is one ribbon described by its curvature along its length, so it can lie flat,
 // slide through the pod (thread) and curl shut (curl) as real geometry:
-//   s = 0 is the tip of the short tab sewn round the buckle's upper edge; s runs up over the top, under the
-//   pod, round the bottom, out through the buckle's lower slot, and ends as the tail, folded back flat outside.
-// The pod is rigid, curved with the wrist, and fixed in the band's frame.
+//   s = 0 is the tip of the short tab sewn round the buckle's lower edge; s runs down under the bottom, up
+//   through the pod, over the top, out through the buckle's upper slot, and ends as the tail, folded back up outside.
+// The sums are done with y (and z) turned over, so the loop runs anticlockwise with outside on its right; the parts
+// hang in groups turned half round X to undo it. The pod is rigid, curved with the wrist, fixed in the band's frame.
 import {
   Group, Mesh, Matrix4, Vector2, Vector3, Shape, Path, BufferGeometry, Float32BufferAttribute,
-  ExtrudeGeometry, ShapeGeometry, PlaneGeometry, CylinderGeometry, CircleGeometry, MeshStandardMaterial,
+  BoxGeometry, TorusGeometry, ExtrudeGeometry, ShapeGeometry, PlaneGeometry, CylinderGeometry, CircleGeometry, MeshStandardMaterial,
   MeshPhysicalMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, RepeatWrapping, AdditiveBlending, DoubleSide,
 } from 'three'
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 
-const A = 24, B = 30            // loop centreline: ellipse half-axes (perimeter about 170 mm)
-const T = 1.6, W = 22, BIND = 1.2 // strap thickness, width, binding band on each edge
-const T_BUCKLE = -0.15            // where the buckle sits on the ellipse (radians, right side)
+// the loop's radius round its centre, as a0 + sum(ak cos kt + bk sin kt): 214 mm round, 61 x 73 mm
+const LOOP = [33.214, -7.868, -1.469, -2.345, 0.318, 1.242, -0.439, -0.613, -0.729]
+const T = 1.6, W = 22, BIND = 0.65 // strap thickness, woven width, binding on each face
+const T_BUCKLE = -0.038           // where the buckle's middle sits (radians)
 const DS = 0.5                    // ribbon sampling step
 // the buckle: a thin flat plate with two slots, from the product photo. Along the strap: rim, slot, middle, slot, rim.
 // Each end of the strap turns round one rim, so the plate sits inside the band's own line and nothing bends over it
 const SWING = 1 // radians the plate turns in when packed
-const PLATE = { mid: 4.6, slot: 2.2, rim: 1.8, th: 0.9, side: 1.3 }
+const PLATE = { mid: 5.9, slot: 2.3, rim: 2.2, th: 1.6, side: 1.7, lean: 0.65 } // lean: how far each rim is off the loop's line
 const TURN = PLATE.th / 2 + T / 2 + 0.03 // radius of the strap's centreline round a rim
-const EDGE_AT = PLATE.mid / 2 + PLATE.slot // from the plate's centre to where the strap turns
+const EDGE_AT = PLATE.mid / 2 + 1.75 // from the plate's centre to where the strap turns: it fills the slot up to the middle bar
 const FLUSH = T + 0.1             // one layer lying on another: centre to centre
-const TAB = 10, TAIL = 40         // the sewn tab inside, the folded tail outside
-const POD_HALF = 21               // pod rail/body half-length along the strap
-const PITCH = 1.1                 // cord pitch
-let SEWN_AT = 0, LOOP_AT = 0      // sample indexes: the strap clear of the sewn tab; the loop back at the buckle's lower rim
+const TAB = 10.5, TAB_EASE = 7, TAIL = 42         // the sewn tab inside, the folded tail outside
+// the pod, mm along the loop from its middle (+ up) and r outside the loop's line: a frame of two bars and two side
+// walls on a body that flares past it; the strap goes under the bars and rises over the body between them, proud of the frame
+const FRAME = { top: [20, 22.3], bottom: [-22.3, -17.7], face: 4.2, wall: 12.8 }, ARCH = 5.5
+const arch = (u) => ARCH * smooth((25.9 - u) / 10.5) * smooth((u + 23.8) / 10.9) // the strap's centre over the pod
+const HOLD = 31.5                 // the pod holds the strap's shape this far either side of its middle
+let SEWN_AT = 0, LOOP_AT = 0, POD_AT = 0      // sample indexes: the strap clear of the sewn tab; the loop back at the buckle; the pod's middle
 const SPIRAL = -0.62, COIL_FROM = 0.8 // coiled strap (curl past COIL_FROM): curl change along the whole strap, so the turns nest
 
 // ---------------------------------------------------------------- closed reference curve
 // place and heading d mm along the loop from the buckle's centre, anticlockwise (d < 0: below the buckle)
 const RING = (() => {
   const n = 4000, pts = [], at = [0]
-  for (let i = 0; i <= n; i++) { const t = T_BUCKLE + (2 * Math.PI * i) / n; pts.push(new Vector2(A * Math.cos(t), B * Math.sin(t))) }
+  for (let i = 0; i <= n; i++) {
+    const t = T_BUCKLE + (2 * Math.PI * i) / n; let r = LOOP[0]
+    for (let k = 1; k <= 4; k++) r += LOOP[2 * k - 1] * Math.cos(k * t) - LOOP[2 * k] * Math.sin(k * t) // y turned over
+    pts.push(new Vector2(r * Math.cos(t), r * Math.sin(t)))
+  }
   for (let i = 1; i <= n; i++) at.push(at[i - 1] + pts[i].distanceTo(pts[i - 1]))
-  return { pts, at, n, len: at[n] }
+  return { pts, at, n, len: at[n], pod: at[Math.round(((Math.PI - T_BUCKLE) / (2 * Math.PI)) * n)] - 2.7 } // pod: its middle, just below where the loop crosses -X
 })()
 function ring(d) {
   d = ((d % RING.len) + RING.len) % RING.len
@@ -49,29 +61,30 @@ function ring(d) {
 const smooth = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k) }
 const outward = (th) => dir(th - Math.PI / 2) // the loop runs anticlockwise: outside is on its right
 const beside = (d, off) => { const { p, th } = ring(d); return p.addScaledVector(outward(th), off) } // off mm outside the loop's line
-// the strap's whole line, as points. free: 'flat' the finished band; 'high' the tail not yet pressed down past the
-// rim (the fold's first stage); 'through' the end pulled out of the slot and lying on along the strap, before it folds
-function closedReference(free = 'flat') {
-  const pts = [], step = DS / 4
-  const settle = (x, over) => FLUSH + (2 * TURN - FLUSH) * (1 - smooth((x - PLATE.rim) / over)) // two layers with the rim between, then lying flush
-  for (let x = TAB; x > 0; x -= step) pts.push(beside(EDGE_AT + x, -settle(x, 6)))
+// the strap's own line, off the loop's: out over the pod's body; at the buckle one end passes outside its rim, the other inside
+const lineOff = (d) => arch(d - RING.pod) + (TURN - PLATE.lean) * (smooth(1 - (d - EDGE_AT) / 18) - smooth(1 - (RING.len - EDGE_AT - d) / 18))
+// two layers, x mm from their turn: the rim between them, then over the next few mm lying flush. Centre to centre
+const settle = (x, over) => FLUSH + (2 * TURN - FLUSH) * (1 - smooth((x - PLATE.rim) / over))
+// the finished band's whole line, as points
+function closedReference() {
+  const pts = [], step = DS / 4, end = RING.len - EDGE_AT
+  for (let x = TAB; x > 0; x -= step) pts.push(beside(EDGE_AT + x, lineOff(EDGE_AT + x) - settle(x, TAB_EASE)))
   const turn = (d, side) => { // half round a rim, through the slot; side 1: from inside to outside
-    const { th } = ring(d), c = beside(d, side > 0 ? TURN : -TURN), n = 24
+    const { th } = ring(d), c = beside(d, side * PLATE.lean), n = 24
     for (let i = 0; i <= n; i++) { const a = (Math.PI * i) / n; pts.push(c.clone().addScaledVector(outward(th), -TURN * Math.cos(a)).addScaledVector(dir(th), side * TURN * Math.sin(a))) }
   }
   turn(EDGE_AT, -1)
-  const mark = () => { let l = 0; for (let i = 1; i < pts.length; i++) l += pts[i].distanceTo(pts[i - 1]); return Math.floor(l / DS) }
-  for (let d = EDGE_AT + step; d < EDGE_AT + TAB + 1; d += step) pts.push(beside(d, 0))
-  SEWN_AT = mark()
-  const end = RING.len - EDGE_AT
-  for (let d = EDGE_AT + TAB + 1; d < end - 1.5; d += step) pts.push(beside(d, 0))
-  LOOP_AT = mark()
-  if (free === 'through') for (let d = end - 1.5; d < end + 80; d += step) pts.push(beside(d, FLUSH * smooth((d - end + 0.9) / 3.4)))
-  else {
-    for (let d = end - 1.5; d < end; d += step) pts.push(beside(d, 0))
-    turn(end, 1)
-    for (let x = step; x <= TAIL; x += step) pts.push(beside(end - x, free === 'high' ? 2 * TURN : settle(x, 11)))
-  }
+  const mark = () => { let l = 0; for (let i = 1; i < pts.length; i++) l += pts[i].distanceTo(pts[i - 1]); return l / DS }
+  const run = (a, b) => { for (let d = a; d < b; d += step) pts.push(beside(d, lineOff(d))) }
+  run(EDGE_AT + step, EDGE_AT + TAB + 1)
+  SEWN_AT = Math.floor(mark())
+  run(EDGE_AT + TAB + 1, RING.pod)
+  POD_AT = Math.round(mark())
+  run(RING.pod, end - 1.5)
+  LOOP_AT = Math.floor(mark())
+  run(end - 1.5, end)
+  turn(end, 1)
+  for (let x = step; x <= TAIL; x += step) pts.push(beside(end - x, lineOff(end - x) + settle(x, 32))) // in the photo it closes on the strap slowly
   return arcResample(pts, DS)
 }
 const dir = (th) => new Vector2(Math.cos(th), Math.sin(th))
@@ -91,7 +104,6 @@ const REF = closedReference()
 const N = REF.length
 const L = (N - 1) * DS
 const K = curvature(REF) // closed curvature per sample
-const K_HIGH = curvature(closedReference('high')), THROUGH = closedReference('through'), K_THROUGH = curvature(THROUGH)
 function curvature(ref) {
   const k = new Float32Array(N)
   for (let i = 1; i < Math.min(N, ref.length) - 1; i++) {
@@ -102,67 +114,42 @@ function curvature(ref) {
   }
   return k
 }
-// the pod sits where the ellipse crosses -X (t = pi)
-const S_POD_I = nearestIndex(new Vector2(-A, 0))
-function nearestIndex(v) { let best = 0, bd = Infinity; for (let i = 0; i < N; i++) { const d = REF[i].distanceToSquared(v); if (d < bd) { bd = d; best = i } } return best }
+const S_POD_I = POD_AT
 const POD_P = REF[S_POD_I].clone()
 const POD_TH = Math.atan2(REF[S_POD_I + 1].y - REF[S_POD_I - 1].y, REF[S_POD_I + 1].x - REF[S_POD_I - 1].x)
-const K_END = (K[LOOP_AT - 6] + K[LOOP_AT - 5] + K[LOOP_AT - 4]) / 3 // loop curvature just before the buckle
-const K_MEAN = (2 * Math.PI) / RING.len // a circle as long as the loop
+const K_MEAN = (2 * Math.PI) / RING.len // a circle as long as the loop: the even curl of the loose strap
 
-// Slack: the band goes on the way it does on a wrist. It closes as a loose loop with the free end just short of the
-// buckle's slot, then the end is pulled through, lengthwise, and the loop tightens. With slack e (mm the loop is
-// longer than closed) the free side, pod to slot, bulges out: a smooth curve leaving the pod and meeting the slot
-// the way the closed band does, e mm longer (see LOOSE)
-const LOOP_LEN = LOOP_AT * DS, HF0 = S_POD_I * DS + POD_HALF + 4, HF = LOOP_LEN - HF0
+// Slack: the band goes on the way it does on a wrist. It closes as one larger round loop with the free end just short of
+// the buckle's slot, then the end is pulled through and the whole loop draws in evenly. e: mm the loop is longer than closed
+const POD_S = S_POD_I * DS, LOOP_LEN = LOOP_AT * DS
+const ROUND = 1.5 + Math.PI * TURN // the bend round the buckle's rim ends this far past the loop's end, mm
 const SLACK_MAX = L - LOOP_LEN + 4 // at full slack the end is 4 mm short of the slot
+const ringK = (d) => { let a = ring(d + 1.5).th - ring(d - 1.5).th; while (a < -Math.PI) a += 2 * Math.PI; while (a > Math.PI) a -= 2 * Math.PI; return a / 3 }
+const ringAt = (q, near) => { let best = near, bd = Infinity; for (let d = near - 8; d < near + 8; d += 0.05) { const l = ring(d).p.distanceToSquared(q); if (l < bd) { bd = l; best = d } } return best }
+// where the strap leaves the pod, above and below, along the loop; and the loop's length outside the pod
+const D_UP = ringAt(REF[Math.round((POD_S + HOLD) / DS)], RING.pod + HOLD), D_DOWN = ringAt(REF[Math.round((POD_S - HOLD) / DS)], RING.pod - HOLD), FREE = RING.len - D_UP + D_DOWN
 
 // how far the strap is a coil rather than a loop
 const coiled = (c, w) => Math.min(1, Math.max(0, (c - COIL_FROM) / 0.3)) * (1 - w)
-// Centreline for given curl c (0 flat .. 1 closed) and thread d (mm the strap is slid back
-// through the pod; 0 = home). Writes positions and outward normals per sample.
-function centreline(c, d, f, w, P, O, flex = 0, phase = 0, e = 0) {
-  const sp = S_POD_I * DS + d // strap length at the pod centre
-  const Ls = LOOP_LEN + e, lenF = HF + e
-  const loose = (s) => { // curvature of the (loose) closed loop: the bulge's own, eased in over the first 2 mm of slack
-    if (s < sp || !e) return stepK(s / DS)
-    const t = (s - sp - POD_HALF - 4) / lenF, k = stepK((HF0 + t * HF) / DS) * (HF / lenF)
-    return k + (looseK(e, t) - k) * Math.min(1, e / 2)
-  }
-  // fabric: a soft wave travelling along the strap (flex = curvature amplitude), fading in away from the pod
-  const give = (s) => {
-    if (!flex) return 0
-    const away = Math.min(1, Math.max(0, (Math.abs(s - sp) - POD_HALF - 4) / 20))
-    return flex * away * Math.sin(s * 0.055 - phase)
-  }
-  // packed tighter than closed (c > 1) the strap is a coil, off the pod: round, not the loop's ellipse, and a
-  // flat spiral, its curl easing off steadily along the whole strap so each turn sits outside the last.
-  // It turns back into the loop's own shape as it opens
-  const coil = coiled(c, w) // never once wrapped: the closed band (and the pod built on it) keeps its shape
+// Centreline for given curl c (the loose strap's even curl, 1 = a circle as long as the loop; more: a coil), thread d
+// (mm the strap is slid back through the pod; 0 = home), wrap w (0 open .. 1 closed), slack e, and f (the pulled-through
+// end's tip pressed down). Writes positions and outward normals per sample.
+function centreline(c, d, f, w, P, O, e = 0) {
+  const sp = POD_S + d, Ls = LOOP_LEN + e, open = c * K_MEAN // strap length at the pod's middle; at the slot
+  // packed tighter than closed (c > 1) the strap is a flat spiral, its curl easing off steadily so each turn sits
+  // outside the last
+  const coil = coiled(c, w)
   const kAt = (s) => {
     if (s < SEWN_AT * DS) return stepK(s / DS) // sewn round the buckle: always holds
-    const rel = s - sp
-    const k = Math.abs(rel) <= POD_HALF + 4 ? stepK((S_POD_I * DS + rel) / DS) : kFree(s) + give(s) // pod holds its curve
+    let k
+    if (Math.abs(s - sp) <= HOLD) k = stepK((POD_S + s - sp) / DS) // the pod holds its curve
+    else if (s > Ls && w === 1) k = stepK((s - e) / DS) // past the slot: straight round the rim and back up outside, longer as it is pulled
+    else k = w ? open + (looseK(e, s > sp ? (s - sp - HOLD) / (FREE + e) : 1 - (sp - HOLD - s) / (FREE + e)) + DETAIL[Math.max(0, Math.min(N - 1, Math.floor((s > sp ? s - e : s) / DS)))] - open) * w : open
     return coil ? k + (c * K_MEAN * (1 + SPIRAL * (s / L - 0.5)) - k) * coil : k
   }
-  const kFree = (s) => {
-    // wrap (w) closes the loop the way it goes round a wrist: a front runs from the pod out to both ends; material
-    // behind the front takes its closed curve, the rest keeps the open curl c, so the free end travels the loop's
-    // own path and on through the buckle
-    if (s <= Ls) {
-      const x = s < sp ? s - sp + w * (sp + 8) : sp + w * (Ls - sp + 8) - s
-      const closed = Math.min(1, Math.max(0, x / 8 + 0.5)), open = s <= LOOP_LEN ? c * stepK(s / DS) : c * 0.8 * K_END
-      return open + (loose(s) - open) * closed * closed * (3 - 2 * closed)
-    }
-    // past the slot the end lies on the strap, no gap. (Before the loop is closed it just curls on.) Folding (f) then
-    // rolls it back round the buckle's lower rim, and only then lays the tail down flush
-    const i = Math.max(0, Math.min(N - 1, Math.floor((s - e) / DS))), curled = w < 1 ? (c + (1 - c) * w) * 0.8 * K_END : K_THROUGH[i]
-    const a = 1 - (1 - Math.min(1, f / 0.7)) ** 2, b = smooth((f - 0.45) / 0.55) // one even roll, no whip
-    return curled + (K_HIGH[i] - curled) * a + (K[i] - K_HIGH[i]) * b
-  }
-  // mean curvature over a step: the boundaries above (pod edges, loop end, fold) move by fractions of a step
-  // while threading and cinching; point samples would make the strap and its end twitch in 0.5 mm jumps
-  const kSeg = (s) => { let a = 0; for (let j = 0; j < 8; j++) a += kAt(s + ((j + 0.5) * DS) / 8); return a / 8 }
+  // mean curvature over a step: the boundaries above move by fractions of a step while threading and pulling; point
+  // samples would make the strap and its end twitch in 0.5 mm jumps
+  const kSeg = (s) => (kAt(s + 0.125 * DS) + kAt(s + 0.375 * DS) + kAt(s + 0.625 * DS) + kAt(s + 0.875 * DS)) / 4
   const fill = (i, p, th) => { P[i * 2] = p.x; P[i * 2 + 1] = p.y; O[i * 2] = Math.sin(th); O[i * 2 + 1] = -Math.cos(th) }
   // samples are 0.5 mm apart but the pod centre sits anywhere between them: start each way from the exact
   // centre with a part step, so the strap slides continuously instead of in 0.5 mm jumps
@@ -179,48 +166,45 @@ function centreline(c, d, f, w, P, O, flex = 0, phase = 0, e = 0) {
     if (i < N) fill(i, p, th)
     p.sub(dir(th).multiplyScalar(DS)); th -= kSeg((i - 1) * DS) * DS // exact inverse of the forward step
   }
-  // summed curvature drifts by tenths of a millimetre, enough to open a gap or sink in: until it folds, the
-  // pulled-through end is set exactly on its line
-  const lie = w === 1 ? smooth(1 - f / 0.3) : 0
-  if (lie) for (let i = Math.ceil(Ls / DS); i < N; i++) {
-    const x = i - e / DS, j = Math.floor(x), k = lie * Math.min(1, (i * DS - Ls) / 3), q = THROUGH[j].clone().lerp(THROUGH[j + 1], x - j)
-    P[i * 2] += (q.x - P[i * 2]) * k; P[i * 2 + 1] += (q.y - P[i * 2 + 1]) * k
+  // there it slides along lying on the strap under it, however loose the loop still is, so it is set on that; only
+  // its last part lifts a touch until it is pressed down (f)
+  if (w === 1) for (let i = Math.ceil((Ls + ROUND) / DS); i < N; i++) {
+    const y = (i * DS - Ls - ROUND) * 0.96, x = (Ls + 1.5 - y) / DS, j = Math.floor(x), g = x - j, k = Math.min(1, y / 2) // 0.96: the outer layer's longer way round
+    const off = settle(y, 32) + 1.6 * (1 - f) * (y / TAIL) ** 2
+    for (let n = 0; n < 2; n++) {
+      const o = O[j * 2 + n] * (1 - g) + O[(j + 1) * 2 + n] * g, q = P[j * 2 + n] * (1 - g) + P[(j + 1) * 2 + n] * g + o * off
+      P[i * 2 + n] += (q - P[i * 2 + n]) * k; O[i * 2 + n] -= (o + O[i * 2 + n]) * k
+    }
   }
 }
 // curvature is constant over each 0.5 mm step (that is how the shape was built); kSeg averages across steps
 function stepK(x) { return K[Math.max(0, Math.min(K.length - 1, Math.floor(x)))] }
 
-// LOOSE[j]: the bulging free side's curvature, at M + 1 even steps along it, for slack j * LOOSE_STEP mm: the closed
-// band's free side pushed out by a smooth swell (none at the pod or the slot, so it leaves and meets them as the
-// closed band does), as high as the length wanted needs
-const M = 400, LOOSE_STEP = 2, LOOSE = (() => {
-  const base = REF.slice(Math.round(HF0 / DS), LOOP_AT + 1)
-  const out0 = base.map((p, i) => { const a = base[Math.max(0, i - 1)], b = base[Math.min(base.length - 1, i + 1)]; return new Vector2(b.y - a.y, -(b.x - a.x)).normalize() })
-  const curve = (h) => base.map((p, i) => { const t = i / (base.length - 1); return p.clone().addScaledVector(out0[i], h * Math.sin(Math.PI * t) ** 2) })
-  const length = (pts) => { let l = 0; for (let i = 1; i < pts.length; i++) l += pts[i].distanceTo(pts[i - 1]); return l }
-  // curvature measured off a polyline drifts a little when walked again: three smooth terms put the walk's end
-  // exactly on the slot, at the closed band's angle
-  const i0 = Math.round(HF0 / DS), thA = Math.atan2(REF[i0 + 1].y - REF[i0].y, REF[i0 + 1].x - REF[i0].x)
+// LOOSE[j]: the larger loop's curvature at M + 1 even steps from the pod's upper edge round to its lower one, for slack
+// j * LOOSE_STEP mm: the loop scaled up, the sewn end by the buckle kept stiff, and three smooth terms solved so it
+// closes on the pod exactly
+const M = 400, LOOSE_STEP = 4, LOOSE = (() => {
+  const i0 = Math.round((POD_S + HOLD) / DS), thA = Math.atan2(REF[i0 + 1].y - REF[i0].y, REF[i0 + 1].x - REF[i0].x)
+  const slot = LOOP_LEN - POD_S - HOLD, stiff = FREE - (POD_S - HOLD - SEWN_AT * DS) // the stiff part, mm from the upper edge (closed)
+  const base = Float32Array.from({ length: M + 1 }, (_, j) => ringK(D_UP + (j / M) * FREE))
+  const at = (k, t) => { const y = t * M, j = Math.min(M - 1, Math.floor(y)); return k[j] + (k[j + 1] - k[j]) * (y - j) }
   const stroll = (kOf, len) => { // walk len mm from the pod's edge along curvature kOf(0..1): where it ends, and its heading
-    const n = 2000, h = len / n, p = REF[i0].clone(); let th = thA
+    const n = 1200, h = len / n, p = REF[i0].clone(); let th = thA
     for (let i = 0; i < n; i++) { const kk = kOf((i + 0.5) / n), mid = th + (kk * h) / 2; p.x += Math.cos(mid) * h; p.y += Math.sin(mid) * h; th += kk * h }
     return [p, th]
   }
-  const [q0, thB] = stroll((t) => stepK((HF0 + t * HF) / DS), HF)
-  const walk = (k, len, x) => { // how far off that the walk ends, with the three terms x added: [x, y, angle]
-    const [p, th] = stroll((t) => {
-      const y = t * M, j = Math.min(M - 1, Math.floor(y)), u = t - 0.5
-      return k[j] + (k[j + 1] - k[j]) * (y - j) + (x[0] + x[1] * u + x[2] * (u * u - 1 / 12)) / len
-    }, len)
-    let da = th - thB; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI
-    return [p.x - q0.x, p.y - q0.y, da * 10] // 0.1 rad weighs as 1 mm
-  }
-  const close = (k, len) => {
+  const [q0, thB] = stroll((t) => at(base, t), FREE), out = []
+  for (let e = 0; e <= SLACK_MAX + LOOSE_STEP; e += LOOSE_STEP) {
+    const len = FREE + e, k = Float32Array.from(base, (b, j) => {
+      const y = (j / M) * len - e, hold = smooth((y - slot + 4) / 4) * smooth((stiff + 4 - y) / 4)
+      return (b * FREE) / len + hold * (at(base, Math.min(1, Math.max(0, y / FREE))) - (b * FREE) / len)
+    })
+    const terms = (x, t) => (x[0] + x[1] * (t - 0.5) + x[2] * ((t - 0.5) ** 2 - 1 / 12)) / len
+    const miss = (x) => { const [p, th] = stroll((t) => at(k, t) + terms(x, t), len); return [p.x - q0.x, p.y - q0.y, (th - thB) * 10] } // 0.1 rad weighs as 1 mm
     let x = [0, 0, 0]
-    for (let it = 0; it < 2; it++) { // nearly linear: a third round changes nothing
-      const m = walk(k, len, x), J = [0, 1, 2].map((c) => { const y = x.slice(); y[c] += 0.01; return walk(k, len, y).map((v, r) => (v - m[r]) / 0.01) })
-      // solve J^T columns: sum_c J[c][r] dx_c = -m[r]
-      const A = [0, 1, 2].map((r) => [J[0][r], J[1][r], J[2][r], -m[r]])
+    for (let it = 0; it < 5; it++) {
+      const m = miss(x), J = [0, 1, 2].map((c) => { const y = x.slice(); y[c] += 0.01; return miss(y).map((v, r) => (v - m[r]) / 0.01) })
+      const A = [0, 1, 2].map((r) => [J[0][r], J[1][r], J[2][r], -m[r]]) // sum_c J[c][r] dx_c = -m[r]
       for (let c = 0; c < 3; c++) {
         let piv = c; for (let r = c + 1; r < 3; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r
         ;[A[c], A[piv]] = [A[piv], A[c]]
@@ -228,24 +212,12 @@ const M = 400, LOOSE_STEP = 2, LOOSE = (() => {
       }
       x = x.map((v, c) => v + A[c][3] / A[c][c])
     }
-    for (let j = 0; j <= M; j++) { const u = j / M - 0.5; k[j] += (x[0] + x[1] * u + x[2] * (u * u - 1 / 12)) / len }
-  }
-  const out = []
-  for (let e = 0; e <= SLACK_MAX + LOOSE_STEP; e += LOOSE_STEP) {
-    let lo = 0, hi = 200
-    for (let it = 0; it < 40; it++) { const mid = (lo + hi) / 2; if (length(curve(mid)) < HF + e) lo = mid; else hi = mid }
-    const pts = arcResample(curve(lo), (HF + e) / M), k = new Float32Array(M + 1)
-    for (let i = 1; i < Math.min(M, pts.length - 1); i++) {
-      let a = Math.atan2(pts[i + 1].y - pts[i].y, pts[i + 1].x - pts[i].x) - Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x)
-      while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI
-      k[i] = a / ((HF + e) / M)
-    }
-    k[0] = k[1]; k[M] = k[M - 1]
-    close(k, HF + e)
-    out.push(k)
+    out.push(k.map((v, j) => v + terms(x, j / M)))
   }
   return out
 })()
+// what the closed strap's own curve adds to the loop's (its way round the buckle), per sample: with no slack, exactly itself
+const DETAIL = Float32Array.from(K, (k, i) => { const s = i * DS; return s < SEWN_AT * DS || Math.abs(s - POD_S) <= HOLD || s > LOOP_LEN ? 0 : k - looseK(0, s > POD_S ? (s - POD_S - HOLD) / FREE : 1 - (POD_S - HOLD - s) / FREE) })
 function looseK(e, t) {
   const x = Math.min(LOOSE.length - 1.001, e / LOOSE_STEP), i = Math.floor(x), f = x - i
   const y = Math.min(M, Math.max(0, t * M)), j = Math.min(M - 1, Math.floor(y)), g = y - j
@@ -273,41 +245,45 @@ function tex(c, aniso, srgb) {
   if (srgb) t.colorSpace = SRGBColorSpace
   return t
 }
-// 16 cords along u (17.6 mm) x 17.6 mm across. Each cord is a twisted yarn: a rounded rib with
-// diagonal plies, crests catching grey light (photo: near-black valleys, grey crests).
+// 10 cords along u (19.3 mm) x 28 bumps across (17.4 mm), as on the product: each cord is a row of long lens-shaped
+// bumps of straight fibres, the bumps in line from cord to cord, near black between
+const WEAVE = { cords: 10, u: 19.3, bumps: 28, v: 17.4 }
 function wovenTextures(aniso) {
-  const w = 512, h = 512, hgt = new Float32Array(w * h), cords = 16, R = rand(7)
-  const jitter = Array.from({ length: cords }, () => R() * 0.4)
+  const w = 512, h = 512, hgt = new Float32Array(w * h), R = rand(7)
+  const fibre = Array.from({ length: h * WEAVE.cords }, () => R()), size = Array.from({ length: WEAVE.cords * WEAVE.bumps }, () => 0.86 + 0.14 * R())
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const cu = (x / w) * cords, ci = Math.floor(cu), ph = cu - ci
-    const rib = Math.pow(Math.sin(Math.PI * ph), 0.55)
-    const ply = 0.5 + 0.5 * Math.sin(2 * Math.PI * ((y / h) * 44 + ph * 1.6 + jitter[ci]))
-    hgt[y * w + x] = rib * (0.72 + 0.28 * ply)
+    const cu = (x / w) * WEAVE.cords, ci = Math.floor(cu), a = (cu - ci) * 2 - 1 // -1..1 over the cord
+    const cv = (y / h) * WEAVE.bumps, bi = Math.floor(cv), b = (cv - Math.floor(cv)) * 2 - 1
+    const lens = 1 - Math.pow(Math.abs(a) / 0.86, 2.6) - Math.pow(Math.abs(b) / 0.94, 2) // a bump: long along the strap
+    hgt[y * w + x] = Math.sqrt(Math.max(0, lens)) * size[ci * WEAVE.bumps + bi] * (0.8 + 0.2 * fibre[ci * h + y])
   }
   const col = canvas(w, h), cx = col.getContext('2d'), img = cx.createImageData(w, h)
   const rough = canvas(w, h), rx = rough.getContext('2d'), rimg = rx.createImageData(w, h)
   for (let i = 0; i < w * h; i++) {
-    const v = hgt[i], g = 18 + 62 * Math.pow(v, 2.2)
-    img.data[i * 4] = g; img.data[i * 4 + 1] = g + 1; img.data[i * 4 + 2] = g + 4; img.data[i * 4 + 3] = 255
-    const r = 255 * (0.95 - 0.22 * v); rimg.data[i * 4] = rimg.data[i * 4 + 1] = rimg.data[i * 4 + 2] = r; rimg.data[i * 4 + 3] = 255
+    const v = hgt[i], g = 9 + 112 * Math.pow(v, 1.7)
+    img.data[i * 4] = g; img.data[i * 4 + 1] = g + 1; img.data[i * 4 + 2] = g + 3; img.data[i * 4 + 3] = 255
+    const r = 255 * (0.95 - 0.25 * v); rimg.data[i * 4] = rimg.data[i * 4 + 1] = rimg.data[i * 4 + 2] = r; rimg.data[i * 4 + 3] = 255
   }
   cx.putImageData(img, 0, 0); rx.putImageData(rimg, 0, 0)
-  return { map: tex(col, aniso, true), normal: tex(heightToNormal(hgt, w, h, 9), aniso), rough: tex(rough, aniso) }
+  return { map: tex(col, aniso, true), normal: tex(heightToNormal(hgt, w, h, 6), aniso), rough: tex(rough, aniso) }
 }
 function loopTextures(aniso) { // soft loop fabric: fine fuzz, no ribs
   const w = 256, h = 256, hgt = new Float32Array(w * h), R = rand(3)
   for (let i = 0; i < w * h; i++) hgt[i] = R()
   for (let k = 0; k < 2; k++) for (let i = 0; i < w * h; i++) hgt[i] = (hgt[i] + hgt[(i + 1) % (w * h)] + hgt[(i + w) % (w * h)]) / 3
   const col = canvas(w, h), cx = col.getContext('2d'), img = cx.createImageData(w, h)
-  for (let i = 0; i < w * h; i++) { const g = 20 + 26 * hgt[i]; img.data[i * 4] = g; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = g + 3; img.data[i * 4 + 3] = 255 }
+  for (let i = 0; i < w * h; i++) { const g = 22 + 40 * hgt[i]; img.data[i * 4] = g; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = g + 3; img.data[i * 4 + 3] = 255 }
   cx.putImageData(img, 0, 0)
   return { map: tex(col, aniso, true), normal: tex(heightToNormal(hgt, w, h, 3), aniso) }
 }
-function bindingTexture(aniso) { // grey tape, fine twill
+function bindingTexture(aniso) { // grey tape, an open basket weave: upright strands over cross bars, dark eyes between (1.9 mm square)
   const w = 128, h = 128, c = canvas(w, h), x = c.getContext('2d')
-  x.fillStyle = '#6d6f73'; x.fillRect(0, 0, w, h)
-  x.strokeStyle = 'rgba(30,31,34,0.45)'; x.lineWidth = 1.2
-  for (let i = -h; i < w; i += 6) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + h, h); x.stroke() }
+  x.fillStyle = '#1b1c1f'; x.fillRect(0, 0, w, h)
+  for (let r = 0; r < 4; r++) for (let k = -1; k < 5; k++) {
+    const cx = k * 32 + (r % 2) * 16, cy = r * 32
+    x.fillStyle = '#4c4e53'; x.fillRect(cx - 1, cy + 2, 34, 17) // cross bar
+    x.fillStyle = '#616369'; x.beginPath(); x.roundRect(cx + 7, cy + 13, 18, 25, 6); x.fill() // strand passing over
+  }
   return tex(c, aniso, true)
 }
 function haloTexture() { // round falloff on black, for additive light
@@ -326,7 +302,7 @@ function brushedTexture(aniso) { // streaks along the bar for the anisotropic hi
 // ---------------------------------------------------------------- geometry helpers
 // Sweep a closed section (list of [r, z, material]) along a centreline (positions + outward
 // normals in the XY plane). u = length in mm, v = distance around the section in mm.
-// capMat: close both ends, and bind their last 1.5 mm, with this material (the end rings are repeated, so the caps keep flat normals)
+// capMat: close both ends, and bind their last 2 mm, with this material; the corners there are rounded (the end rings are repeated, so the caps keep flat normals)
 // swap: [rows, a, b]: over the first rows, faces of material a take b
 function sweep(P, O, from, to, section, capMat, swap = [0]) {
   const n = to - from + 1, m = section.length, rings = capMat === undefined ? n : n + 2
@@ -339,7 +315,7 @@ function sweep(P, O, from, to, section, capMat, swap = [0]) {
   const mats = section.map((p) => p[2] ?? 0), byMat = new Map(mats.map((k) => [k, []]))
   for (let i = 0; i < n - 1; i++) for (let j = 0; j < m; j++) {
     const a = i * (m + 1) + j, b = a + 1, c = a + m + 1, d = c + 1
-    const end = capMat !== undefined && (i < 3 || i > n - 5), k = end ? capMat : i < swap[0] && mats[j] === swap[1] ? swap[2] : mats[j]
+    const end = capMat !== undefined && (i < 4 || i > n - 6), k = end ? capMat : i < swap[0] && mats[j] === swap[1] ? swap[2] : mats[j]
     byMat.get(k).push(a, c, b, b, c, d)
   }
   const index = []
@@ -358,8 +334,9 @@ function restroke(geo) {
   const pos = geo.attributes.position.array, uv = geo.attributes.uv.array, m = section.length, n = to - from + 1
   for (let i = 0; i < pos.length / 3 / (m + 1); i++) {
     const s = i < n ? from + i : i === n ? from : to, px = P[s * 2], py = P[s * 2 + 1], ox = O[s * 2], oy = O[s * 2 + 1]
+    const e = Math.min(s - from, to - s) * DS, w = section.round && e < 1.6 ? 1 - (1.6 - Math.sqrt(1.6 * 1.6 - (1.6 - e) ** 2)) / 12 : 1
     for (let j = 0; j <= m; j++) {
-      const [r, z] = section[j % m], k = (i * (m + 1) + j)
+      const [r, z0] = section[j % m], z = z0 * w, k = (i * (m + 1) + j)
       pos[k * 3] = px + ox * r; pos[k * 3 + 1] = py + oy * r; pos[k * 3 + 2] = z
       uv[k * 2] = i < n ? s * DS : r; uv[k * 2 + 1] = i < n ? vAt[j] : z
     }
@@ -379,18 +356,19 @@ function vertexNormals(geo) {
     const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx
     n[a] += x; n[a + 1] += y; n[a + 2] += z; n[b] += x; n[b + 1] += y; n[b + 2] += z; n[c] += x; n[c + 1] += y; n[c + 2] += z
   }
-  for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1; n[i] /= l; n[i + 1] /= l; n[i + 2] /= l }
+  for (let i = 0; i < n.length; i += 3) { const l = Math.sqrt(n[i] * n[i] + n[i + 1] * n[i + 1] + n[i + 2] * n[i + 2]) || 1; n[i] /= l; n[i + 1] /= l; n[i + 2] /= l }
   geo.attributes.normal.needsUpdate = true
 }
 
 // ---------------------------------------------------------------- the band
 export async function buildBand(aniso = 8) {
   const group = new Group()
+  const turned = () => { const g = new Group(); g.rotation.x = Math.PI; return g } // from the sums' upside-down frame (see the top)
   const woven = wovenTextures(aniso), loop = loopTextures(aniso)
   const tile = (t, u, v) => { t.repeat.set(1 / u, 1 / v); return t }
-  for (const t of [woven.map, woven.normal, woven.rough]) tile(t, 17.6, 17.6)
+  for (const t of [woven.map, woven.normal, woven.rough]) tile(t, WEAVE.u, WEAVE.v)
   for (const t of [loop.map, loop.normal]) tile(t, 12, 12)
-  const bindingMap = tile(bindingTexture(aniso), 6, 6)
+  const bindingMap = tile(bindingTexture(aniso), 1.9, 1.9)
 
   const mWoven = new MeshPhysicalMaterial({ map: woven.map, normalMap: woven.normal, normalScale: new Vector2(1.1, 1.1), roughnessMap: woven.rough, roughness: 1, specularIntensity: 0.45, envMapIntensity: 0.55 })
   const mLoop = new MeshPhysicalMaterial({ map: loop.map, normalMap: loop.normal, normalScale: new Vector2(0.5, 0.5), roughness: 0.96, specularIntensity: 0.3, envMapIntensity: 0.4 })
@@ -399,8 +377,10 @@ export async function buildBand(aniso = 8) {
   // black anodized aluminium: a dark satin coat over metal, brushed along the bars
   const metal = (o = {}) => new MeshPhysicalMaterial({ color: 0x1b1c1f, metalness: 0.85, roughness: 0.42, anisotropy: 0.5, anisotropyMap: brushed, envMapIntensity: 0.6, ...o })
   const mFrame = metal()
-  const mBar = metal({ roughness: 0.34 })
-  const mLipIn = new MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.85, metalness: 0.1 }) // inside of the rails' lips and the bars' ends: matte, so no bright seam and no glare off the flat ends
+  const mPlate = metal({ color: 0x2c2d30, roughness: 0.5, anisotropy: 0.2 }) // the buckle reads a shade lighter than the pod
+  const mBar = metal({ envMapIntensity: 0.85, color: 0x2b2c30, roughness: 0.46, anisotropy: 0.3 })
+  const mLipIn = new MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.85, metalness: 0.1 }) // the groove, and the glass's hidden ends: matte, so no bright seam
+  const mRib = new MeshStandardMaterial({ color: 0x1c1c1f, roughness: 0.9, envMapIntensity: 0.6 }) // the ribbed band round the body, under the frame
   const mEngrave = new MeshStandardMaterial({ color: 0x9c9ea3, metalness: 1, roughness: 0.42 })
   const mGlass = new MeshPhysicalMaterial({ color: 0x050506, roughness: 0.06, clearcoat: 1, metalness: 0 })
   const mPin = new MeshStandardMaterial({ color: 0xd2a650, metalness: 1, roughness: 0.45, envMapIntensity: 0.6 })
@@ -420,53 +400,77 @@ export async function buildBand(aniso = 8) {
     [-t, zs[2], 2],                    // inner face, loop fabric
     [-t, zs[1], 1], ...edge(zs[0], -1).reverse(), // binding over the near edge
   ]
+  section.round = true
   const strapGeo = sweep(P, O, 0, N - 1, section, 1, [Math.round((TAB + TURN) / DS), 0, 2]) // the tab shows the soft side
   const strap = new Mesh(strapGeo, [mWoven, mBind, mLoop])
   strap.castShadow = strap.receiveShadow = true
   strap.frustumCulled = false // it changes shape: no bounding sphere to keep up to date
-  group.add(strap)
+  const ribbon = turned(); ribbon.add(strap); group.add(ribbon)
 
-  // ---- pod: a curved bezel. Two end bars and two rails frame the strap, which sits 1.6 mm below
-  // the rim; the rails' top lips reach over the strap's grey edges, so only the woven face shows; the body fills the space under the strap. Pieces are swept along the
-  // pod's arc with sections that change along it, so the plan-view corners are round.
-  const pod = new Group()
+  // ---- pod: a slim frame, two bars and two side walls, over a body whose crown carries the strap proud of the frame.
+  // u runs along the loop from the pod's middle (+ up), r outward from the loop's line
+  const pod = new Group(), shell = turned(); pod.add(shell)
   const PP = new Float32Array(N * 2), PO = new Float32Array(N * 2)
   centreline(1, 0, 1, 1, PP, PO)
-  const at = (u) => { // frame at u mm from the pod centre (+u toward the wide, lower bar)
-    const x = S_POD_I + u / DS, i = Math.floor(x), f = x - i
-    const g = (a, k) => a[i * 2 + k] * (1 - f) + a[(i + 1) * 2 + k] * f
-    return { x: g(PP, 0), y: g(PP, 1), ox: g(PO, 0), oy: g(PO, 1) }
-  }
-  const TOP = 2.4, BOT = -7.4, EDGE = 14.5, OPEN = 11.3, U0 = -24.6, U1 = 24.6, IN0 = -20.4, IN1 = 18.0, RC = 4.6
-  const BODY = BOT + 0.06 // the body's underside, a hair above the rails': in one plane the two flicker through each other
-  const inset = (u) => { // plan-view corner rounding at both ends
-    const d = Math.max(0, u - (U1 - RC), (U0 + RC) - u)
-    return RC - Math.sqrt(Math.max(0, RC * RC - d * d))
-  }
+  const at = (u) => { const { p, th } = ring(RING.pod + u), o = outward(th); return { x: p.x, y: p.y, ox: o.x, oy: o.y } }
   const roundBox = (r0, r1, z0, z1, rt, rb, seg = 4) => { // counter-clockwise in (r, z), like the strap
     const o = [], arc = (cr, cz, rad, a0) => { for (let k = 0; k <= seg; k++) { const a = a0 + (Math.PI / 2) * (k / seg); o.push([cr + rad * Math.cos(a), cz + rad * Math.sin(a)]) } }
     arc(r1 - rt, z1 - rt, rt, 0); arc(r0 + rb, z1 - rb, rb, Math.PI / 2)
     arc(r0 + rb, z0 + rb, rb, Math.PI); arc(r1 - rt, z0 + rt, rt, 1.5 * Math.PI)
     return o
   }
-  const bar = (u0, u1) => podPart(at, u0, u1, 0.25, (u) => { const w = EDGE - inset(u); return roundBox(BOT, TOP, -w, w, 1.15, 1.4) }, [mBar, mLipIn])
-  const railSec = (s) => {
-    // a slit or a thin groove here reads as a crack from any distance: the lip closes over the strap's
-    // edge (just clear of its face, which is at T / 2) and the outer face is one smooth surface
-    const LIP = W / 2 - BIND - 0.1
-    const p = [[BOT, OPEN], [T / 2 + 0.2, OPEN, 1], [T / 2 + 0.2, LIP, 1], [TOP - 0.35, LIP, 1], [TOP, LIP + 0.35, 1], [TOP, 13.6], [2.25, 14.05], [1.95, 14.35], [1.5, EDGE], [-6.2, EDGE], [-6.8, 14.35], [-7.2, 13.95], [BOT, 13.3]]
-    const q = p.map(([r, z, k]) => [r, s * z, k])
-    return s > 0 ? q : q.reverse()
+  // a straight bar across: its profile [u, r] from its near side, soft edged, brushed the short way like the photo's
+  const bar = (u0, u1, profile) => {
+    const mid = (u0 + u1) / 2, soft = 0.3, f = at(mid), long = 2 * (FRAME.wall - soft)
+    const geo = new ExtrudeGeometry(new Shape(profile.map(([u, r]) => new Vector2(u - mid, r))), { depth: long, bevelEnabled: true, bevelThickness: soft, bevelSize: soft, bevelOffset: -soft, bevelSegments: 3 })
+    geo.translate(0, 0, -long / 2)
+    const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 30, uv.getY(i) / 5)
+    const mesh = new Mesh(toCreasedNormals(geo, 0.5), mBar)
+    mesh.applyMatrix4(new Matrix4().makeBasis(new Vector3(-f.oy, f.ox, 0), new Vector3(f.ox, f.oy, 0), new Vector3(0, 0, -1)).setPosition(f.x, f.y, 0))
+    return mesh
   }
-  pod.add(
-    bar(U0, IN0 + 0.2), bar(IN1 - 0.2, U1),
-    podPart(at, IN0, IN1, 0.5, () => railSec(1), [mFrame, mLipIn]),
-    podPart(at, IN0, IN1, 0.5, () => railSec(-1), [mFrame, mLipIn]),
-    podPart(at, IN0, IN1, 0.5, () => roundBox(BODY, -T / 2 - 0.06, -OPEN - 0.1, OPEN + 0.1, 0.01, 0.01, 1), mFrame),
-  )
-  // the logo R on the wide bar, upright when the pod stands with the wide bar at the bottom: the wordmark's R
-  // (boxart.js wordmark: top bar with a cut start, wide bowl, middle bar, slanted stem, long leg, cut flat at the
-  // baseline y 228), drawn in the wordmark's units with y flipped up, then 0.021 mm a unit
+  const [T0, T1] = FRAME.top, [B0, B1] = FRAME.bottom, F = FRAME.face, UNDER = -1.5
+  const roll = (u, dir, len, drop) => Array.from({ length: 13 }, (_, k) => { const a = (Math.PI / 2) * (k / 12); return [u + dir * len * Math.sin(a), F - drop * (1 - Math.cos(a))] }) // the face rolling over to the end
+  const round = (u, dir) => Array.from({ length: 6 }, (_, k) => { const a = (Math.PI / 2) * (k / 6); return [u + dir * 1.7 * (1 - Math.cos(a)), 0.4 - (0.4 - UNDER) * Math.sin(a)] }) // and under again
+  const topBar = bar(T0, T1, [[T0, UNDER], [T0, F], ...roll(T0 + 0.6, 1, T1 - T0 - 0.6, 1.9), ...round(T1, -1), [T1 - 1.7, UNDER]].reverse())
+  const lowBar = bar(B0, B1, [[B1, UNDER], [B1, F - 0.5], [B1 - 0.4, F], ...roll(B0 + 1.2, -1, 1.2, 1.4), ...round(B0, 1), [B0 + 1.7, UNDER]])
+  // side walls between the bars, then a cheek outside each bar's end. Straight down from the face, stepping out over the
+  // body, and drawing in toward the pod's ends
+  const step = (u) => FRAME.wall + 0.08 + 0.75 * Math.min(1, Math.max(0, (Math.min(u - B0, T1 - u) - 0.2) / 3))
+  const side = (s, u0, u1, top) => podPart(at, u0, u1, 0.4, (u) => {
+    const Z = FRAME.wall, out = step(u), I = Z - 0.95
+    const q = [...(top === F ? [[F, I, 1], [F, Z - 0.35, 1], [F - 0.3, Z, 1], [F - 0.35, Z]] : [[top, I, 1], [top, Z - 0.3, 1], [top - 0.05, Z - 0.2, 1], [top - 0.1, Z + 0.06]]),
+      [2.5, Z + 0.06], [1.9, out - 0.12], [1.5, out], [0.9, out], [0.6, out - 0.3], [0.6, I]].map(([r, z, k]) => [r, s * z, k])
+    return s > 0 ? q : q.reverse()
+  }, [mFrame, mLipIn])
+  const walls = [1, -1].flatMap((s) => [side(s, B1 - 0.02, T0 + 0.02, F), side(s, B0 + 0.35, B1, 2.7), side(s, T0, T1 - 0.35, 2.6)])
+  // the body: crowned under the strap, flaring out past the frame (widest near its ends, waisted between), its underside
+  // on the wrist
+  const BODY = -2.6, BE = 18.5
+  const flare = (u) => { const a = Math.abs(u); return a > 16.2 ? 15.05 - (1.3 * (a - 16.2)) / (BE - 16.2) : 14.35 + 0.7 * (a / 16.2) ** 2 }
+  const crownAt = (u) => arch(u) - T / 2 - 0.06
+  const crown = podPart(at, B1 - 0.4, T0 + 0.4, 0.5, (u) => {
+    const c = crownAt(u), q = [[c, 10.4], [c - 0.2, 11], [c - 0.8, 11.4], [Math.min(c - 0.85, 2.4), 11.4], [Math.min(c - 0.9, 2.35), 12.2], [0.2, 12.2]]
+    return [...q, ...q.map(([r, z]) => [r, -z]).reverse()]
+  }, mFrame)
+  const base = podPart(at, -BE, BE, 0.4, (u) => {
+    const w = flare(u), low = BODY + 1.4 * (1 - smooth((BE - Math.abs(u)) / 3.5))
+    const q = [[1.5, 12.2], [1.5, w - 0.7], [1.25, w - 0.15], [1.05, w], [0.35, w], [-0.1, w - 0.25], [low + 0.35, 12.4], [low + 0.05, 11.8], [low, 11]]
+    return [...q, ...q.map(([r, z]) => [r, -z]).reverse()]
+  }, mFrame)
+  const ribs = (s) => podPart(at, -15.8, 15.8, 0.12, (u) => { // the fine ribbed band round its edge
+    const z = flare(u) + 0.02 + 0.035 * Math.sin((2 * Math.PI * u) / 0.7), q = [[0.98, z - 0.3], [0.98, z], [0.4, z], [0.4, z - 0.3]].map(([r, zz]) => [r, s * zz])
+    return s > 0 ? q : q.reverse()
+  }, mRib)
+  shell.add(topBar, lowBar, ...walls, crown, base, ribs(1), ribs(-1))
+  // the small ring set in the crown near the narrow bar, seen when the strap is off
+  const RING_AT = 13.8, rf = at(RING_AT), rr = crownAt(RING_AT) + 0.02
+  const eye = new Group(); eye.position.set(rf.x + rf.ox * rr, rf.y + rf.oy * rr, 0); eye.rotation.z = Math.atan2(-rf.ox, rf.oy)
+  eye.add(new Mesh(new TorusGeometry(0.75, 0.13, 8, 32).rotateX(Math.PI / 2), mEngrave), new Mesh(new CylinderGeometry(0.62, 0.62, 0.06, 24), mLipIn), new Mesh(new CylinderGeometry(0.24, 0.24, 0.12, 16), mEngrave))
+  shell.add(eye)
+  // the logo R on the lower bar's flat face, upright with that bar at the bottom: the wordmark's R (boxart.js wordmark:
+  // top bar with a cut start, wide bowl, middle bar, slanted stem, long leg, cut flat at the baseline y 228), drawn in
+  // the wordmark's units with y flipped up
   const strokeQuad = (x0, y0, x1, y1, w) => {
     const l = Math.hypot(x1 - x0, y1 - y0), nx = (-(y1 - y0) / l) * w / 2, ny = ((x1 - x0) / l) * w / 2
     return [[x0 + nx, y0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, y0 - ny]]
@@ -486,64 +490,63 @@ export async function buildBand(aniso = 8) {
   const rPieces = [[[62, 45], [270, 45], [270, 79], [86, 79]], bowl, [[118, 121], [266, 121], [266, 155], [118, 155]],
     toBaseline(strokeQuad(132, 128, 40, 250, 38)), toBaseline(strokeQuad(228, 132, 384, 248, 38))]
   const rGeo = new ShapeGeometry(rPieces.map((p) => new Shape(p.map(([x, y]) => new Vector2(x, -y)))), 8)
-  rGeo.translate(-200, 136.5, 0); rGeo.scale(0.021, 0.021, 1)
-  // laid onto the bar's face, following the pod's curve so no part sinks in, centred on the flat part (the bar
-  // rounds off toward U1); upright with the narrow bar above
-  const rp = rGeo.attributes.position, rn = rGeo.attributes.normal
+  const RU = (B0 + 1.1 + B1) / 2, RS = 2.5 / 183 // centred on the flat, 2.5 mm tall
+  rGeo.translate(-200, 136.5, 0); rGeo.scale(RS, RS, 1)
+  const rp = rGeo.attributes.position, rn = rGeo.attributes.normal, bf = at((B0 + B1) / 2)
   for (let i = 0; i < rp.count; i++) {
-    const f = at(20.2 - rp.getY(i)), z = rp.getX(i) // shape y runs toward the narrow bar (-u)
-    rp.setXYZ(i, f.x + f.ox * (TOP + 0.05), f.y + f.oy * (TOP + 0.05), z); rn.setXYZ(i, f.ox, f.oy, 0)
+    const du = RU + rp.getY(i) - (B0 + B1) / 2, r = F + 0.02, z = -rp.getX(i)
+    rp.setXYZ(i, bf.x + bf.ox * r - bf.oy * du, bf.y + bf.oy * r + bf.ox * du, z); rn.setXYZ(i, bf.ox, bf.oy, 0)
   }
-  const rMesh = new Mesh(rGeo, mEngrave)
-  pod.add(rMesh)
+  shell.add(new Mesh(rGeo, mEngrave))
   // underside: sensor window, green light, two charging pins, all following the pod's curve (a flat window sinks into it)
-  const WIN = { u: 5.5, z: 7.5, r: 3, proud: 0.35 }
-  pod.add(podPart(at, -WIN.u, WIN.u, 0.25, (u) => {
-    const d = Math.max(0, Math.abs(u) - (WIN.u - WIN.r)), w = WIN.z - WIN.r + Math.sqrt(Math.max(0, WIN.r * WIN.r - d * d))
+  const WIN = { at: 2.5, u: 5, z: 7, r: 2.6, proud: 0.35 }, LIGHT = -6, PINS = -11.5
+  shell.add(podPart(at, WIN.at - WIN.u, WIN.at + WIN.u, 0.25, (u) => {
+    const d = Math.max(0, Math.abs(u - WIN.at) - (WIN.u - WIN.r)), w = WIN.z - WIN.r + Math.sqrt(Math.max(0, WIN.r * WIN.r - d * d))
     return roundBox(BODY - WIN.proud, BODY + 0.1, -w, w, 0.05, 0.12)
   }, mGlass))
   const onUnder = (mesh, u, z, lift) => { // mesh faces +Y, set on the underside at u, z
     const f = at(u), r = BODY - lift
     mesh.position.set(f.x + f.ox * r, f.y + f.oy * r, z); mesh.rotation.z = Math.atan2(f.ox, -f.oy)
-    pod.add(mesh)
+    shell.add(mesh)
     return mesh
   }
-  const led = onUnder(new Mesh(new CircleGeometry(0.9, 24).rotateX(-Math.PI / 2), mLed), 9, 0, 0.04) // one light, next to the window
+  const led = onUnder(new Mesh(new CircleGeometry(0.9, 24).rotateX(-Math.PI / 2), mLed), LIGHT, 0, 0.04) // one light, next to the window
   // the light it throws on the pod: a soft green patch, bent with the underside; the page sets its strength
-  const haloGeo = new PlaneGeometry(22, 22, 20, 1), hp = haloGeo.attributes.position
-  for (let i = 0; i < hp.count; i++) { const f = at(9 + hp.getX(i)), r = BODY - 0.03; hp.setXYZ(i, f.x + f.ox * r, f.y + f.oy * r, hp.getY(i)) }
+  const haloGeo = new PlaneGeometry(20, 22, 20, 1), hp = haloGeo.attributes.position
+  for (let i = 0; i < hp.count; i++) { const f = at(LIGHT + hp.getX(i)), r = BODY - 0.03; hp.setXYZ(i, f.x + f.ox * r, f.y + f.oy * r, hp.getY(i)) }
   const halo = new Mesh(haloGeo, new MeshBasicMaterial({ map: haloTexture(), color: 0x2bff88, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }))
   const pinGeo = new CylinderGeometry(0.9, 0.9, 0.4, 24)
-  for (const z of [-3.2, 3.2]) onUnder(new Mesh(pinGeo, mPin), 14.5, z, 0.05)
+  for (const z of [-3.2, 3.2]) onUnder(new Mesh(pinGeo, mPin), PINS, z, 0.05)
   pod.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
-  pod.add(halo) // after the shadow flags: light casts none
+  shell.add(halo) // after the shadow flags: light casts none
   group.add(pod)
 
-  // ---- buckle: the slotted plate and the tab's stitching, carried by the strap where it leaves the upper rim
+  // ---- buckle: the slotted plate and the tab's stitching, carried by the strap where it leaves the rim it is sewn round
   const buckle = new Group(), hold = SEWN_AT, frameAt = (X, Y, i) => ({ p: new Vector2(X[i * 2], X[i * 2 + 1]), o: new Vector2(Y[i * 2], Y[i * 2 + 1]) })
   const local = (q) => { // a point of the closed band in the buckle's frame: x back along the strap, y outward
     const { p, o } = frameAt(PP, PO, hold), v = q.clone().sub(p)
     return new Vector2(v.x * o.y - v.y * o.x, v.dot(o))
   }
-  const reach = EDGE_AT + PLATE.rim / 2, lower = local(beside(-reach, TURN)), upper = local(beside(reach, -TURN)) // the strap runs inside the lower rim, outside the upper
-  const slotZ = half + 0.9, bev = 0.15, plateShape = roundRect(new Shape(), 0, 0, 2 * (EDGE_AT + PLATE.rim) - 2 * bev, 2 * (slotZ + PLATE.side) - 2 * bev, 1.6)
-  for (const sx of [-1, 1]) plateShape.holes.push(roundRect(new Path(), sx * (EDGE_AT - PLATE.slot / 2), 0, PLATE.slot + 2 * bev, 2 * (slotZ + bev), 0.5))
-  const plate = new Mesh(new ExtrudeGeometry(plateShape, { depth: PLATE.th - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 8 }).translate(0, 0, bev - PLATE.th / 2).rotateX(-Math.PI / 2), mBar)
+  const reach = PLATE.mid / 2 + PLATE.slot + PLATE.rim / 2, lower = local(beside(-reach, PLATE.lean)), upper = local(beside(reach, -PLATE.lean)) // the free end's rim, and the sewn one
+  const slotZ = half + 1, bev = 0.2, plateShape = roundRect(new Shape(), 0, 0, 2 * (reach + PLATE.rim / 2) - 2 * bev, 2 * (slotZ + PLATE.side) - 2 * bev, 2)
+  for (const sx of [-1, 1]) plateShape.holes.push(roundRect(new Path(), sx * (PLATE.mid + PLATE.slot) / 2, 0, PLATE.slot + 2 * bev, 2 * (slotZ + bev), 0.5))
+  const plate = new Mesh(new ExtrudeGeometry(plateShape, { depth: PLATE.th - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 8 }).translate(0, 0, bev - PLATE.th / 2).rotateX(-Math.PI / 2), mPlate)
   // it swivels on the sewn end: in the packed coil it turns in, out of the next layer's way
   const swivel = new Group(), lie = Math.atan2(lower.y - upper.y, lower.x - upper.x)
   swivel.position.set(upper.x, upper.y, 0); plate.position.x = lower.distanceTo(upper) / 2; swivel.add(plate)
-  plate.castShadow = plate.receiveShadow = true
-  // seven dashes across the tab, near its end, on the side seen inside the loop
-  const dashAt = EDGE_AT + TAB - 2.8, dashes = [-3, -2, -1, 0, 1, 2, 3].map((k) => roundRect(new Shape(), 0, k * 2.9, 0.32, 1.7, 0.12))
-  const stitches = new Mesh(new ShapeGeometry(dashes, 2).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: 0x8a8c90, roughness: 0.9 }))
-  const da = local(beside(dashAt - 0.5, -FLUSH - T / 2 - 0.1)), db = local(beside(dashAt + 0.5, -FLUSH - T / 2 - 0.1))
+  plate.add(new Mesh(new BoxGeometry(3.5, 0.8, 2 * (slotZ + PLATE.side) - 1).translate(-1, PLATE.th / 2 + 0.38, 0), metal({ color: 0x232427, roughness: 0.7, envMapIntensity: 0.3 }))) // the low ridge across its outside, seen end on in the photo
+  plate.traverse((o) => { o.castShadow = o.receiveShadow = true })
+  // seven dashes across the tab, 2.8 mm from its end, on the side seen inside the loop: 1.05 mm long, 3.17 apart
+  const dashAt = EDGE_AT + TAB - 2.8, dashes = [-3, -2, -1, 0, 1, 2, 3].map((k) => { const z = 3.17 * k; return new Shape().moveTo(0, z - 0.56).quadraticCurveTo(0.26, z, 0, z + 0.56).quadraticCurveTo(-0.26, z, 0, z - 0.56) })
+  const stitches = new Mesh(new ShapeGeometry(dashes, 4).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: 0xd8dadd, roughness: 0.7 }))
+  const inTab = (d) => local(beside(d, lineOff(d) - settle(d - EDGE_AT, TAB_EASE) - T / 2 - 0.05)), da = inTab(dashAt - 0.5), db = inTab(dashAt + 0.5)
   stitches.position.set((da.x + db.x) / 2, (da.y + db.y) / 2, 0); stitches.rotation.z = Math.atan2(da.y - db.y, da.x - db.x)
   buckle.add(swivel, stitches)
-  group.add(buckle)
+  const clasp = turned(); clasp.add(buckle); group.add(clasp)
 
   // label points on the closed band, with the way each surface faces (band frame)
-  const mark = (f, r, z, side) => ({ p: new Vector3(f.x + f.ox * r, f.y + f.oy * r, z), n: side ? new Vector3(0, 0, 1) : new Vector3(f.ox, f.oy, 0).multiplyScalar(Math.sign(r)) })
-  const marks = { sensor: mark(at(0), BODY, 0), weave: mark(at(-32), T / 2, 0), buckle: mark({ ...beside(0, 0), ox: 0, oy: 0 }, 0, slotZ + PLATE.side, true) }
+  const mark = (f, r) => ({ p: new Vector3(f.x + f.ox * r, -(f.y + f.oy * r), 0), n: new Vector3(f.ox, -f.oy, 0).multiplyScalar(Math.sign(r)) })
+  const mid = beside(0, 0), marks = { sensor: mark(at(WIN.at), BODY), weave: mark(at(33), T / 2), buckle: { p: new Vector3(mid.x, -mid.y, slotZ + PLATE.side), n: new Vector3(0, 0, 1) } }
 
   function placeBuckle(coil = 0) {
     swivel.rotation.z = lie - SWING * coil
@@ -552,17 +555,15 @@ export async function buildBand(aniso = 8) {
   }
   placeBuckle()
 
-  let lastC = 1, lastD = 0, lastF = 1, lastW = 1, lastX = 0, lastP = 0, lastS = 1
-  // curl: the strap's own curl, 0 flat .. 1 closed; thread: mm slid out of the pod;
-  // fold: 0 end straight .. 1 folded back; wrap: 0 open .. 1 wrapped closed from the pod outward
-  // flex, phase: the fabric's travelling give (see centreline); 0 for a strap at rest
-  // pull: 0 loose, the end short of the buckle's slot .. 1 pulled through and tight (see SLACK_MAX)
-  function setStrap(curl, thread, fold = 1, wrap = 1, flex = 0, phase = 0, pull = 1) {
-    if (Math.abs(curl - lastC) < 1e-4 && Math.abs(thread - lastD) < 1e-3 && Math.abs(fold - lastF) < 1e-4 && Math.abs(wrap - lastW) < 1e-4 &&
-      Math.abs(flex - lastX) < 1e-6 && (flex === 0 || Math.abs(phase - lastP) < 1e-3) && Math.abs(pull - lastS) < 1e-4) return
-    lastC = curl; lastD = thread; lastF = fold; lastW = wrap; lastX = flex; lastP = phase; lastS = pull
-    const e = SLACK_MAX * (1 - pull)
-    centreline(curl, thread, fold, wrap, P, O, flex, phase, e)
+  let last = ''
+  // curl: the loose strap's own curl; thread: mm slid out of the pod; fold: 0 the pulled-through end's tip a touch off
+  // the strap .. 1 pressed flat; wrap: 0 open .. 1 closed; pull: 0 a larger loop, the end short of the buckle's slot ..
+  // 1 pulled through and tight (see SLACK_MAX)
+  function setStrap(curl, thread, fold = 1, wrap = 1, pull = 1) {
+    const now = [curl, thread, fold, wrap, pull].map((v) => v.toFixed(4)).join()
+    if (now === last) return
+    last = now
+    centreline(curl, thread, fold, wrap, P, O, SLACK_MAX * (1 - pull))
     restroke(strapGeo); placeBuckle(coiled(curl, wrap))
   }
 
@@ -570,15 +571,16 @@ export async function buildBand(aniso = 8) {
     group, pod, strap, buckle, led, halo, marks,
     setStrap,
     // world position of a point on the strap
-    strapWorld(s, v = new Vector3()) { const i = Math.max(0, Math.min(N - 1, Math.round(s / DS))); return v.set(P[i * 2], P[i * 2 + 1], 0).applyMatrix4(group.matrixWorld) },
+    strapWorld(s, v = new Vector3()) { const i = Math.max(0, Math.min(N - 1, Math.round(s / DS))); return v.set(P[i * 2], -P[i * 2 + 1], 0).applyMatrix4(group.matrixWorld) },
     strapCenter(v = new Vector3()) { // centroid of the strap's current shape, band frame
       let x = 0, y = 0
       for (let i = 0; i < N; i++) { x += P[i * 2]; y += P[i * 2 + 1] }
-      return v.set(x / N, y / N, 0)
+      return v.set(x / N, -y / N, 0)
     },
-    podCenter: new Vector3(POD_P.x, POD_P.y, 0),
+    podCenter: new Vector3(POD_P.x, -POD_P.y, 0),
     // strap slid this far is fully out of the pod (its end clear of the narrow bar)
-    threadClear: L - S_POD_I * DS + POD_HALF + 8,
+    loopLength: LOOP_LEN, slackMax: SLACK_MAX, // for the checks
+    threadClear: L - POD_S + HOLD + 4,
   }
 }
 
