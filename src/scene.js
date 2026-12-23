@@ -1,7 +1,8 @@
 // The ROVE stage: one three.js scene behind the whole landing page, driven by a story position
 // and lit by the page's mood: dusk (0 lit, 1 dark), beam (the light from above), glow (the band's own light)
 //   S 0..1 hero (closed box)   1..2 unboxing   2..3 the light   3..4 detail   4..5 what it tracks   5..6 the close
-// drag.yaw / drag.pitch (degrees, set by the page) orbit the camera around whatever is on screen
+// drag.yaw / drag.pitch (degrees, set by the page) orbit the camera around whatever is on screen.
+// With `alone`, drag.zoom brings it closer and drag.x / drag.y move the frame over it (parts of the canvas)
 // Unboxing: lid lifts, the tray comes out with the pod in it, the pod leaves the tray, the strap rises from the
 // compartment underneath, the pod meets it, the strap threads through and curls shut.
 // Units are millimetres. The box is the box maker's drawing, its print the box artwork (src/boxart.js).
@@ -28,7 +29,8 @@ const even = (t) => t * t * (3 - 2 * t) // for the strapping: close to the scrol
 const v3 = (x, y, z) => new Vector3(x, y, z)
 const lerpV = (a, b, t) => a.clone().lerp(b, t)
 
-export async function createScene(canvas, { reduce = false } = {}) {
+// mirror: the page's words are on the other side (Arabic). alone: there are none, so the model has the canvas to itself
+export async function createScene(canvas, { reduce = false, mirror = false, alone = false } = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
   renderer.toneMapping = ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.08
@@ -81,7 +83,9 @@ export async function createScene(canvas, { reduce = false } = {}) {
   const tex = (c) => { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = aniso; return t }
   const [frontTex, sideTex, insideTex, backTex] = [drawn.front, drawn.side, drawn.inside, drawn.back].map(tex)
   // black card with the print pressed on in silver foil: where the art is light it is metal, and stands a little proud
-  const art = (map, foil = 0.75) => new MeshStandardMaterial({ map, metalnessMap: map, metalness: foil, bumpMap: map, bumpScale: 1.2, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.14, roughness: 0.4, shadowSide: DoubleSide })
+  // The card between it is matte: with the foil's shine, a black box looks grey from above
+  const matte = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', '$&\nroughnessFactor = mix( 0.8, roughnessFactor, texelMetalness.b );') }
+  const art = (map, foil = 0.75) => Object.assign(new MeshStandardMaterial({ map, metalnessMap: map, metalness: foil, bumpMap: map, bumpScale: 1.2, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.14, roughness: 0.4, shadowSide: DoubleSide }), { onBeforeCompile: matte })
   const hidden = new MeshBasicMaterial({ visible: false })
   const board = new MeshStandardMaterial({ color: 0x131315, roughness: 0.6 })
   const felt = new MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.95, side: BackSide })
@@ -153,7 +157,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
   const LEAVE = new CubicBezierCurve3(v3(0, TRAY_OUT, 0), v3(0, TRAY_OUT, -90), v3(-10, TRAY_OUT + 60, -200), v3(-70, 400, -260))
   const STRAP_TOP = v3(0, POP_TOP, 0)
 
-  const drag = { yaw: 0, pitch: 0 }
+  const drag = { yaw: 0, pitch: 0, zoom: 1, x: 0, y: 0 }
 
   // a picture of the closed band for the lid, seen the way the print shows it: pod to the left, buckle right
   async function shootBand(px) {
@@ -183,7 +187,7 @@ export async function createScene(canvas, { reduce = false } = {}) {
     W = w; H = h; SEEN = seen; narrow = stacked
     // phones have a third of a desktop's pixels: draw them sharper, or thin edge highlights break into dots.
     // Big screens: at most 5 million pixels, which integrated graphics can still draw smoothly
-    renderer.setDrawingBufferSize(w, h, Math.min(devicePixelRatio, narrow ? 2 : 1.5, Math.max(1, Math.sqrt(5e6 / (w * h)))))
+    renderer.setDrawingBufferSize(w, h, Math.min(devicePixelRatio, narrow || w <= 760 ? 2 : 1.5, Math.max(1, Math.sqrt(5e6 / (w * h)))))
     camera.aspect = w / seen
   }
 
@@ -218,13 +222,16 @@ export async function createScene(canvas, { reduce = false } = {}) {
     // phones: the model lives in the top ~55% of the screen; the copy has the bottom to itself
     // phones: the open box needs the room; once it is gone the band is framed closer
     const story = narrow ? Math.max(1.7, lerp(1.06, 0.86, clamp((S - 1.42) / 0.23)) / camera.aspect) : 1 + 1.3 * Math.max(0, 1.6 - camera.aspect) // squarer screens: further back, clear of the words beside it
-    const fit = lerp(story, Math.max(1.1, 0.62 / camera.aspect), explore)
-    const a = MathUtils.degToRad(az), e = MathUtils.degToRad(el), d = dist * fit
+    const done = even(clamp((S - 1.7) / 0.25)) // the band by itself: closer
+    const whole = Math.max(lerp(1, 0.78, done), lerp(lerp(1.06, 0.86, clamp((S - 1.42) / 0.23)), 0.72, done) / camera.aspect)
+    const fit = alone ? whole : lerp(story, Math.max(1.1, 0.62 / camera.aspect), explore)
+    const a = MathUtils.degToRad(az), e = MathUtils.degToRad(el), d = dist * fit / drag.zoom
     camera.position.set(tgt.x + d * Math.cos(e) * Math.cos(a), tgt.y + d * Math.sin(e), tgt.z + d * Math.cos(e) * Math.sin(a))
     camera.lookAt(tgt)
     // shift the subject off-centre: sideways on wide screens, upward on phones
-    if (narrow) camera.setViewOffset(W, SEEN, 0, SEEN * 0.2 * (1 - explore), W, H)
-    else camera.setViewOffset(W, SEEN, -W * offsetX * (1 - explore), 0, W, H)
+    if (alone) camera.setViewOffset(W, SEEN, W * drag.x, SEEN * drag.y, W, H)
+    else if (narrow) camera.setViewOffset(W, SEEN, 0, SEEN * 0.2 * (1 - explore), W, H)
+    else camera.setViewOffset(W, SEEN, -W * offsetX * (mirror ? -1 : 1) * (1 - explore), 0, W, H)
   }
 
   // camera keys: [S, target, az, el, dist, offsetX]
@@ -373,7 +380,9 @@ export async function createScene(canvas, { reduce = false } = {}) {
 
   await renderer.compileAsync(scene, camera)
 
-  return { resize, render, marks, drag, setExplore }
+  const dispose = () => { renderer.dispose(); renderer.forceContextLoss() }
+
+  return { resize, render, marks, drag, setExplore, dispose }
 }
 
 function roundedRect(path, cx, cy, w, h, r) {
