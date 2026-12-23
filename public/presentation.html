@@ -37,17 +37,9 @@ figcaption .dim { font-family: Plex, monospace; font-size: 12px; color: var(--in
 
 /* the exploded unboxing */
 .xstage { position: relative; background: radial-gradient(75% 60% at 50% 42%, #222224 0%, #0C0C0D 72%); }
+.xstage svg, .tile.xstage img { position: absolute; left: 168px; top: 23px; width: 330px; height: 580px; }
+.xstage path { stroke: #ffffff55; stroke-dasharray: 5; }
 .xstage::after { content: ''; position: absolute; inset: auto 0 0 0; height: 120px; background: linear-gradient(#0000, #0000004d); pointer-events: none; }
-.x-camera { position: absolute; left: 50%; top: 50%; perspective: 4000px; perspective-origin: 0 -140px; }
-.x-ground, .x-ground * { transform-style: preserve-3d; }
-.x-ground { position: absolute; }
-.x-g { position: absolute; left: 0; top: 0; }
-.x-f { position: absolute; left: 0; top: 0; transform-origin: 0 0; backface-visibility: hidden; }
-.x-flat { transform-style: flat !important; }
-.x-guide { backface-visibility: visible; background: repeating-linear-gradient(#ffffff55 0 5px, #0000 5px 10px); }
-.x-sheen { position: absolute; inset: 0; background: linear-gradient(125deg, #ffffff1a 0%, #ffffff00 40%, #00000000 70%, #00000047 100%); }
-.tile img.x-band { position: absolute; z-index: 2; pointer-events: none; object-fit: fill;
-  filter: drop-shadow(0 20px 26px #000c); }
 </style>
 </head>
 <body>
@@ -63,7 +55,10 @@ figcaption .dim { font-family: Plex, monospace; font-size: 12px; color: var(--in
       <figcaption>Closed and open <span>Front of the lid, and the pod in its tray</span></figcaption>
     </figure>
     <figure>
-      <div class="tile xstage" id="xstage"></div>
+      <div class="tile xstage">
+        <svg viewBox="0 0 330 580"><path d="M56.9 414.2L51.7 154"/><path d="M272.6 403.6L277.7 144.2"/></svg>
+        <img src="assets/explode.webp" alt="The lid lifted off, the band under it, and the open base with the tray in it">
+      </div>
       <figcaption>Unboxing <span>Lid, band and base, exploded</span></figcaption>
     </figure>
   </section>
@@ -87,9 +82,5 @@ figcaption .dim { font-family: Plex, monospace; font-size: 12px; color: var(--in
     </div>
   </section>
 </div>
-<script src="explode.js"></script>
-<script>
-explode(document.getElementById('xstage'), { S: 1.5, x: -10, y: 142, lidZ: 252, bandZ: 143 }).then(() => { document.body.dataset.ready = '1' })
-</script>
 </body>
 </html>
