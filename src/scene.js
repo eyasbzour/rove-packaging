@@ -142,7 +142,7 @@ export async function createScene(canvas, { reduce = false, mirror = false, alon
   const podAtPopEnd = band.podCenter.clone().applyQuaternion(Rflat).add(popPos(POP_TOP, popAnchor))
   const SHOW = v3(0, 150, 0)                    // where the finished band is presented
   const BAND = v3(-6, 150, 0)                   // its middle
-  const podShow = SHOW.clone().add(band.podCenter) // band frame centred on its loop
+  const ringAtPopEnd = podAtPopEnd.clone().sub(band.podCenter.clone().applyQuaternion(Rflat)) // the band frame is centred on its loop
 
   // ---- the pod's place in the tray: in the middle of the cut-out, the top of its curve just under the tray's face
   band.setStrap(1, 0, 1); band.group.quaternion.copy(Rflat); band.group.position.set(0, 0, 0); band.group.updateMatrixWorld(true)
@@ -245,10 +245,9 @@ export async function createScene(canvas, { reduce = false, mirror = false, alon
     [1.3, v3(0, 110, 26), 85, 27, 255, 0.15],
     [1.36, v3(0, 74, 4), 87, 29, 450, 0.15],   // over it to the strap in the box
     [1.42, ASIDE.clone().lerp(STRAP_TOP, 0.55).setY(134), 88, 21, 640, 0.15],
-    [1.47, podAtPopEnd.clone().add(v3(10, -42, 0)), 90, 18, 520, 0.15], // threading 1.45 to 1.65
-    [1.63, podAtPopEnd.clone().add(v3(4, -42, 0)), 94, 20, 500, 0.15],
-    [1.72, podAtPopEnd.clone().lerp(podShow, 0.4).add(v3(10, 0, 0)), 104, 19, 470, 0.15],
-    [1.8, BAND, 116, 17, 390, 0.15], // wrap 1.65 to 1.79, pull to 1.87, fold to 1.95
+    [1.47, podAtPopEnd.clone().add(v3(10, -42, 0)), 90, 18, 520, 0.15], // threading 1.45 to 1.68, the ring rising to where it is shown
+    [1.67, BAND.clone().add(v3(4, -3, 0)), 103, 18, 425, 0.15],
+    [1.8, BAND, 118, 17, 372, 0.15], // the ends meet by 1.76, pull to 1.93, fold to 1.96
     [1.95, BAND, 132, 14, 325, 0.15],
     [2.0, BAND, 132, 14, 315, 0.15],
     [2.34, BAND, 42, 10, 262, -0.17], // round to the inside of the pod, where the light is
@@ -293,12 +292,14 @@ export async function createScene(canvas, { reduce = false, mirror = false, alon
     const pop = even(seg(u, 0.325, 0.45))     // strap rises out of its compartment, curled
     const sink = ease(seg(u, 0.42, 0.54))     // empty box leaves
     const over = even(seg(u, 0.355, 0.45))    // pod: one arc up and over the strap, down onto its end
-    const thread = even(seg(u, 0.445, 0.63))  // strap slides through the still pod
+    // the strap slides through the pod while the pod turns from the top of the ring to its side, against the slide and
+    // slower than it: so the strap only ever travels one way round, and the band is upright when the ends meet
+    const thread = even(seg(u, 0.445, 0.68))
     // phones: the box slides out sideways once the strap is clear of it (sinking, it would pass under the copy panel)
     const leave = narrow ? ease(seg(u, 0.38, 0.46)) : 0
-    const wrap = even(seg(u, 0.6, 0.775))     // the two ends come together into one round loop, starting as the last of the strap slides home
-    const cinch = even(seg(u, 0.775, 0.94))     // the end goes through the slot, round the rim and back up, lying on the strap; pulling it tightens the loop
-    const fold = even(seg(u, 0.925, 0.965))      // and its tip is pressed flat
+    const wrap = even(seg(u, 0.56, 0.757))    // the two ends come together into one round loop, starting while the strap still slides
+    const cinch = even(seg(u, 0.727, 0.93))     // the end goes through the slot, round the rim and back up, lying on the strap; pulling it tightens the loop
+    const fold = even(seg(u, 0.912, 0.96))      // and its tip is pressed flat
     const rest = clamp(S - 4)
 
     // hero: the closed box turns slowly
@@ -335,9 +336,9 @@ export async function createScene(canvas, { reduce = false, mirror = false, alon
     if (thread === 0 && pop < 1) { // strap anchored by its centre, rising
       placeGroup(Rlay.clone().slerp(Rflat, even(seg(pop, 0.05, 0.6))), band.strapCenter(tmpV), v3(0, lerp(POP_FROM, POP_TOP, pop), 0))
       placePod(podFree.p, podFree.q, 0)
-    } else { // anchored by the pod, which stays put while the strap slides through; then the closed band rises
-      const q = Rflat.clone().slerp(new Quaternion(), wrap)
-      placeGroup(q, band.podCenter, lerpV(podAtPopEnd, podShow, wrap))
+    } else { // turning about the ring's middle, which rises to where the band is shown
+      const q = Rflat.clone().slerp(new Quaternion(), thread)
+      placeGroup(q, new Vector3(), lerpV(ringAtPopEnd, SHOW, thread))
       placePod(band.podCenter, q, 1)
     }
 
