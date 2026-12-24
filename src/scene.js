@@ -253,10 +253,10 @@ export async function createScene(canvas, { reduce = false, mirror = false, alon
     [2.34, BAND, 42, 10, 262, -0.17], // round to the inside of the pod, where the light is
     [2.75, BAND, 36, 12, 256, -0.17],
     [3.06, BAND, 46, 12, 300, 0.0], // detail: the sensor side first, then round to the front
-    [3.26, BAND, 50, 12, 300, 0.0],
-    [3.48, BAND, 136, 12, 300, 0.0],
-    [3.66, BAND, 140, 10, 300, 0.0],
-    [4.0, BAND, 146, 8, 335, -0.2],
+    [3.22, BAND, 50, 12, 300, 0.0],
+    [3.44, BAND, 136, 12, 300, 0.0],
+    [3.54, BAND, 140, 10, 300, 0.0], // then aside, out of the way before the list comes up
+    [3.84, BAND, 146, 8, 335, -0.2],
     [4.9, BAND, 150, 9, 345, -0.2],
     [5.3, BAND, 150, 4, 285, -0.17], // the close: the finished band, face on
     [6.0, BAND, 156, 2, 278, -0.17],

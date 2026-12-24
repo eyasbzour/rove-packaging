@@ -95,10 +95,9 @@ p { text-wrap: pretty; }
 .hint { display: flex; align-items: center; gap: 12px; color: var(--mute); font-size: 13px; }
 
 /* unboxing: captions held in place while the scene plays */
-.unbox { height: 620vh; }
+.unbox { height: 400vh; }
 .unbox .in { position: sticky; top: 0; height: 100vh; height: 100svh; }
 .step { position: absolute; left: 0; top: 50%; max-width: 420px; opacity: 0; transform: translateY(calc(-50% + 16px)); will-change: opacity, transform; }
-.step b { display: block; font-size: 13px; font-weight: 600; letter-spacing: 0.18em; color: var(--mute); margin-bottom: 18px; font-variant-numeric: tabular-nums; }
 .step h2 { font-size: clamp(36px, 4.4vw, 68px); }
 .step p { margin-top: 16px; color: var(--mute); max-width: 30ch; }
 .meter { position: absolute; left: 0; bottom: 48px; display: flex; gap: 6px; }
@@ -106,17 +105,17 @@ p { text-wrap: pretty; }
 .meter i::after { content: ''; display: block; height: 100%; background: var(--ink); transform: scaleX(var(--f, 0)); transform-origin: left; }
 
 /* the light */
-.light { height: 210vh; display: grid; align-items: center; justify-items: end; }
+.light { height: 140vh; display: grid; align-items: center; justify-items: end; }
 .light .in { position: sticky; top: 0; height: 100vh; display: grid; align-content: center; justify-items: start; max-width: 640px; }
 .light h2 { font-size: clamp(44px, 6.4vw, 104px); }
 .light h2 em { font-style: normal; color: color-mix(in oklab, var(--ink), var(--led) calc(var(--glow, 0) * 100%)); } /* comes on with the band's own light */
 .light p { margin-top: 24px; }
 /* the end: lights down on the finished band */
-.close { height: 150vh; }
+.close { height: 125vh; }
 .close .cta { margin-top: 32px; }
 
 /* detail: drag to turn, labels follow the model */
-.detail { height: 280vh; }
+.detail { height: 200vh; }
 .detail .in { position: sticky; top: 0; height: 100vh; height: 100svh; padding-top: 120px; pointer-events: none; }
 .detail h2 { font-size: clamp(40px, 5vw, 80px); }
 .detail .hint { margin-top: 18px; }
@@ -134,7 +133,7 @@ p { text-wrap: pretty; }
 .keys li span { display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--ink); border-radius: 50%; color: var(--ink); font-size: 13px; font-weight: 600; }
 
 /* what it tracks */
-.tracks { padding-top: 22vh; padding-bottom: 18vh; display: grid; justify-items: end; }
+.tracks { padding-top: 18vh; padding-bottom: 14vh; display: grid; justify-items: end; }
 .tracks .col { width: min(100%, 640px); }
 .tracks h2 { font-size: clamp(40px, 5vw, 80px); margin-bottom: 40px; }
 .tracks ol { list-style: none; }
@@ -164,7 +163,7 @@ footer { position: relative; z-index: 1; display: flex; justify-content: space-b
   .meter { bottom: max(28px, env(safe-area-inset-bottom)); }
   @media (max-height: 720px) { .hero .hint { display: none; } }
   .light { justify-items: start; }
-  .tracks { justify-items: stretch; padding-top: 70vh; padding-bottom: 8vh; }
+  .tracks { justify-items: stretch; padding-top: 48vh; padding-bottom: 8vh; }
   .tracks .col { position: relative; }
   .tracks .col::before { content: ''; position: absolute; z-index: -1; inset: -60px calc(-1 * var(--pad)) 0; background: linear-gradient(transparent, var(--day) 120px); transition: opacity .2s; }
   .covered .tracks .col::before { opacity: 0; transition-delay: .6s; } /* the model has gone by then: the ground shows, and can darken for the close */
@@ -242,11 +241,11 @@ main, header { transition: opacity .25s; }
 
   <section class="unbox" data-s="1" aria-label="Unboxing">
     <div class="in">
-      <div class="step" data-a="0" data-b="0.12"><b>01</b><h2>Lift the lid</h2><p>The band is packed in two layers.</p></div>
-      <div class="step" data-a="0.12" data-b="0.34"><b>02</b><h2>The pod comes out first</h2><p>It sits in the top tray, and the tray lifts straight out.</p></div>
-      <div class="step" data-a="0.34" data-b="0.45"><b>03</b><h2>The strap is underneath</h2><p>It's woven, ribbed on the outside, with soft loop fabric against your skin.</p></div>
-      <div class="step" data-a="0.45" data-b="0.62"><b>04</b><h2>Thread it through</h2><p>The strap slides through both end bars of the pod.</p></div>
-      <div class="step" data-a="0.62" data-b="1.04"><b>05</b><h2>Close the loop</h2><p>Pull the end through the buckle and fold it back.</p></div>
+      <div class="step" data-a="0" data-b="0.12"><h2>Lift the lid</h2><p>The band is packed in two layers.</p></div>
+      <div class="step" data-a="0.12" data-b="0.3"><h2>The pod comes out first</h2><p>It sits in the top tray, and the tray lifts straight out.</p></div>
+      <div class="step" data-a="0.3" data-b="0.47"><h2>The strap is underneath</h2><p>It's woven, ribbed on the outside, with soft loop fabric against your skin.</p></div>
+      <div class="step" data-a="0.47" data-b="0.66"><h2>Thread it through</h2><p>The strap slides through both end bars of the pod.</p></div>
+      <div class="step" data-a="0.66" data-b="1.04"><h2>Close the loop</h2><p>Pull the end through the buckle and fold it back.</p></div>
       <div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     </div>
   </section>
@@ -324,7 +323,7 @@ const spotEls = [...document.querySelectorAll('.spot')]
 let view = null
 async function load() {
   try {
-    const { createScene } = await import('./scroll3d.js?v=b38626e3c8')
+    const { createScene } = await import('./scroll3d.js?v=1a02a38275')
     view = await createScene(canvas, { reduce, mirror: root.dir === 'rtl' })
     size()
     root.classList.add('ready')
@@ -350,9 +349,9 @@ function captions(S) {
   const u = S - 1
   // the meter belongs to the pinned panel: shown only while it is pinned, so it never rides up the screen with it
   meter.style.opacity = Math.min(1, Math.max(0, u / 0.03), Math.max(0, (1 - u) / 0.04))
-  steps.forEach((el, i) => {
+  steps.forEach((el, i) => { // the first comes up together with its panel, before the lid moves
     const a = +el.dataset.a, b = +el.dataset.b
-    const fin = Math.min(1, Math.max(0, (u - a) / 0.05)), fout = Math.min(1, Math.max(0, ((i === steps.length - 1 ? 1.1 : b) - u) / (i === steps.length - 1 ? 0.1 : 0.05))) // the last fades as the next section arrives
+    const fin = Math.min(1, Math.max(0, i ? (u - a) / 0.03 : (u + 0.3) / 0.25)), fout = Math.min(1, Math.max(0, ((i === steps.length - 1 ? 1.1 : b) - u) / (i === steps.length - 1 ? 0.1 : 0.03))) // the last fades as the next section arrives
     const o = Math.min(fin, fout)
     el.style.opacity = o
     el.style.transform = `translateY(calc(${narrow ? '0px' : '-50%'} + ${(1 - fin) * 16 - (1 - fout) * 16}px))`
@@ -399,7 +398,7 @@ document.querySelector('.done').addEventListener('click', () => setExplore(false
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && exploring) setExplore(false) })
 
 function place(S) {
-  const show = S > 3.04 && S < 3.74
+  const show = S > 3.04 && S < 3.62
   spots.classList.toggle('on', show)
   if (!show || !view) return
   spotW ??= new Map(spotEls.map((el) => [el, el.offsetWidth]))
@@ -452,7 +451,7 @@ function frame(now) {
     const set = mood(shown)
     for (const k in set) if (lit[k] !== set[k]) light[k](lit[k] = set[k])
     root.classList.toggle('dark', set.dusk > 0.5)
-    root.classList.toggle('past-model', shown > 4.05 && shown < 5) // the feature list covers the model: no Turn it there
+    root.classList.toggle('past-model', shown > 3.9 && shown < 5) // the feature list comes up over the model: no Turn it there
   }
   const covered = narrow && shown > 4.3 && shown < 4.95 && !exploring
   root.classList.toggle('covered', covered)
