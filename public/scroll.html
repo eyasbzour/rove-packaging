@@ -323,7 +323,7 @@ const spotEls = [...document.querySelectorAll('.spot')]
 let view = null
 async function load() {
   try {
-    const { createScene } = await import('./scroll3d.js?v=1a02a38275')
+    const { createScene } = await import('./scroll3d.js?v=14a34b15a0')
     view = await createScene(canvas, { reduce, mirror: root.dir === 'rtl' })
     size()
     root.classList.add('ready')

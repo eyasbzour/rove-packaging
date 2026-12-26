@@ -1,7 +1,8 @@
 // The ROVE stage: one three.js scene behind the whole landing page, driven by a story position
 // and lit by the page's mood: dusk (0 lit, 1 dark), beam (the light from above), glow (the band's own light)
 //   S 0..1 hero (closed box)   1..2 unboxing   2..3 the light   3..4 detail   4..5 what it tracks   5..6 the close
-// drag.yaw / drag.pitch (degrees, set by the page) orbit the camera around whatever is on screen.
+// drag.yaw / drag.pitch (degrees, set by the page) turn whatever is on screen: the camera goes round it and the lights go
+// along, so its shadows and shine move over it. drag.from: the view it starts from, which is not a turn
 // With `alone`, drag.zoom brings it closer and drag.x / drag.y move the frame over it (parts of the canvas)
 // Unboxing: lid lifts, the tray comes out with the pod in it, the pod leaves the tray, the strap rises from the
 // compartment underneath, the pod meets it, the strap threads through and curls shut.
@@ -59,15 +60,16 @@ export async function createScene(canvas, { reduce = false, mirror = false, alon
   canvas.addEventListener('webglcontextrestored', reflect)
   scene.environmentIntensity = 0.5
 
-  const sky = new HemisphereLight(0xdfe4ea, 0x0c0d0f, 0.35); scene.add(sky)
+  const lights = new Group(); scene.add(lights)
+  const sky = new HemisphereLight(0xdfe4ea, 0x0c0d0f, 0.35)
   const key = new DirectionalLight(0xffffff, 3.1)
-  key.position.set(-50, 560, 100); key.target.position.set(0, 100, 0) // fixed: a moving light makes shadows swim
+  key.position.set(-50, 560, 100); key.target.position.set(0, 100, 0)
   key.castShadow = true
   key.shadow.mapSize.set(2048, 2048)
   Object.assign(key.shadow.camera, { left: -300, right: 300, top: 300, bottom: -300, near: 100, far: 1200 })
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.6; key.shadow.radius = 5
-  scene.add(key, key.target)
-  const rim = new DirectionalLight(0xd8e2ff, 1.3); rim.position.set(260, 160, -260); scene.add(rim)
+  const rim = new DirectionalLight(0xd8e2ff, 1.3); rim.position.set(260, 160, -260)
+  lights.add(sky, key, key.target, rim)
 
   const floor = new Mesh(new PlaneGeometry(1400, 1400), new ShadowMaterial({ opacity: 0.32 }))
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true
@@ -157,7 +159,7 @@ export async function createScene(canvas, { reduce = false, mirror = false, alon
   const LEAVE = new CubicBezierCurve3(v3(0, TRAY_OUT, 0), v3(0, TRAY_OUT, -90), v3(-10, TRAY_OUT + 60, -200), v3(-70, 400, -260))
   const STRAP_TOP = v3(0, POP_TOP, 0)
 
-  const drag = { yaw: 0, pitch: 0, zoom: 1, x: 0, y: 0 }
+  const drag = { yaw: 0, pitch: 0, zoom: 1, x: 0, y: 0, from: { yaw: 0, pitch: 0 } }
 
   // a picture of the closed band for the lid, seen the way the print shows it: pod to the left, buckle right
   async function shootBand(px) {
@@ -362,7 +364,12 @@ export async function createScene(canvas, { reduce = false, mirror = false, alon
 
     const [tg, az, el, dist, off] = camAt(S)
     target.copy(tg)
-    aim(target, az + drag.yaw, clamp(el + drag.pitch, -80, 85), dist, off, S, dt)
+    const tilt = (pitch) => clamp(el + pitch, -80, 85)
+    aim(target, az + drag.yaw, tilt(drag.pitch), dist, off, S, dt)
+    // the lights go where the camera went. On the table only round it: tilted, that is looked at from higher up
+    const a = MathUtils.degToRad(az + drag.from.yaw), up = MathUtils.degToRad(tilt(drag.pitch) - tilt(drag.from.pitch)) * Math.max(sink, leave)
+    lights.quaternion.setFromAxisAngle(v3(0, 1, 0), MathUtils.degToRad(drag.from.yaw - drag.yaw)).multiply(tmpQ.setFromAxisAngle(v3(-Math.sin(a), 0, Math.cos(a)), up))
+    scene.environmentRotation.setFromQuaternion(lights.quaternion)
     renderer.render(scene, camera)
   }
 

@@ -12,7 +12,7 @@
 import {
   Group, Mesh, Matrix4, Vector2, Vector3, Shape, Path, BufferGeometry, Float32BufferAttribute,
   BoxGeometry, ExtrudeGeometry, ShapeGeometry, PlaneGeometry, CylinderGeometry, CircleGeometry, MeshStandardMaterial,
-  MeshPhysicalMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, RepeatWrapping, AdditiveBlending, DoubleSide,
+  MeshPhysicalMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, RepeatWrapping, AdditiveBlending, DoubleSide, ShaderChunk,
 } from 'three'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import { strapCloths } from './cloth.js'
@@ -315,13 +315,21 @@ function vertexNormals(geo) {
 }
 
 // ---------------------------------------------------------------- the band
+// The light from behind (the second, scene.js rim) flares on faces seen edge on. Those are under a pixel wide, so it would break into dots
+const noGlint = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `$&
+    #if UNROLLED_LOOP_INDEX == 1
+      directLight.color *= smoothstep( 0.05, 0.3, dot( geometryNormal, geometryViewDir ) );
+    #endif`))
+}
+
 export async function buildBand(aniso = 8) {
   const group = new Group()
   const turned = () => { const g = new Group(); g.rotation.x = Math.PI; return g } // from the sums' upside-down frame (see the top)
   const { woven: mWoven, tape: mBind, loop: mLoop } = strapCloths(aniso)
   const brushed = brushedTexture(aniso)
   // black anodized aluminium: a dark satin coat over metal, brushed along the bars
-  const metal = (o = {}) => new MeshPhysicalMaterial({ color: 0x1b1c1f, metalness: 0.85, roughness: 0.42, anisotropy: 0.5, anisotropyMap: brushed, envMapIntensity: 0.6, ...o })
+  const metal = (o = {}) => Object.assign(new MeshPhysicalMaterial({ color: 0x1b1c1f, metalness: 0.85, roughness: 0.42, anisotropy: 0.5, anisotropyMap: brushed, envMapIntensity: 0.6, ...o }), { onBeforeCompile: noGlint })
   const mFrame = metal()
   const mBody = new MeshPhysicalMaterial({ color: 0x35383c, metalness: 0.85, roughness: 0.52, bumpMap: blastTexture(aniso), bumpScale: 0.22, envMapIntensity: 0.75 }) // sandblasted, a shade lighter than the frame
   const mSteel = new MeshStandardMaterial({ color: 0xd4d7da, metalness: 1, roughness: 0.28 })
