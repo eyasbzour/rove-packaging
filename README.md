@@ -22,4 +22,4 @@ Then open http://localhost:5180/. Node 20.11 or later; nothing to install.
 - `public/index.html`: both views, scaled to fit the window
 - `public/presentation.html`: the sheet, 1920 × 1120
 - `public/unboxing.html`: the exploded unboxing, 1920 × 1080
-- `public/assets/`: the box faces as SVG, renders of the 3D model (`*.webp`), the QR code on the base (`qr.svg`), and the icon and share picture for the landing page
+- `public/assets/`: the box faces as SVG, renders of the 3D model (`*.webp`; `box-phone.webp` and `box-wide.webp` are the closed box as the landing page's scene first draws it, shown until that scene is ready), the QR code on the base (`qr.svg`), and the icon and share picture for the landing page

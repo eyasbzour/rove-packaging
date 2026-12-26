@@ -15,7 +15,7 @@ import {
 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { buildBand } from './band.js'
-import { boxArt, BOX } from './boxart.js'
+import { artFiles, boxArt, BOX } from './boxart.js'
 
 const WALL = 1.9                        // the box's board
 const WELL = { w: 95.9, h: 30 }         // the strap's compartment: its opening, and its rim, which the tray rests on
@@ -39,6 +39,7 @@ export async function createScene(canvas, { reduce = false, mirror = false, alon
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
 
+  const files = artFiles() // asked for now: they arrive while the band is built
   const scene = new Scene()
   const camera = new PerspectiveCamera(26, 1, 10, 5000)
   // Shaders are most of the start-up. compileAsync builds them off the main thread, so the page scrolls meanwhile, and
@@ -81,7 +82,7 @@ export async function createScene(canvas, { reduce = false, mirror = false, alon
   const artSize = Math.min(renderer.capabilities.maxTextureSize, innerWidth <= 760 ? 1024 : 2048)
 
   // ---- box art, drawn as vectors (src/boxart.js)
-  const drawn = await boxArt({ size: artSize, shot: await shootBand(Math.round(artSize * 0.66)) })
+  const drawn = await boxArt({ size: artSize, files, shot: await shootBand(Math.round(artSize * 0.66)) })
   const tex = (c) => { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = aniso; return t }
   const [frontTex, sideTex, insideTex, backTex] = [drawn.front, drawn.side, drawn.inside, drawn.back].map(tex)
   // black card with the print pressed on in silver foil: where the art is light it is metal, and stands a little proud
@@ -218,6 +219,7 @@ export async function createScene(canvas, { reduce = false, mirror = false, alon
   // explore: the model alone, centred on the whole screen (phones open it from a button); eased in and out
   let explore = 0, exploreTo = 0
   const setExplore = (on) => { exploreTo = on ? 1 : 0 }
+  // scroll.html holds a still of the box in this framing at S = 0 (assets/box-*.webp): change one and the other has to follow
   function aim(tgt, az, el, dist, offsetX, S, dt) {
     explore += (exploreTo - explore) * (reduce ? 1 : 1 - Math.exp(-7.7 * dt))
     if (Math.abs(exploreTo - explore) < 1e-3) explore = exploreTo

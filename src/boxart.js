@@ -228,10 +228,16 @@ function back(S, qr) {
   return c
 }
 
-// size: canvas width in px; shot: a picture of the band for the lid
-export async function boxArt({ size, shot }) {
+// what the art needs from the server: the lettering's font and the QR code
+export async function artFiles() {
   const load = new FontFace('Figtree', 'url(fonts/figtree-box.woff2)', { weight: '500 700' }).load().then((f) => document.fonts.add(f)).catch(() => {})
   const qr = new Image(); qr.src = 'assets/qr.svg'
   await Promise.all([load, qr.decode().catch(() => {})])
+  return qr
+}
+
+// size: canvas width in px; shot: a picture of the band for the lid; files: from artFiles
+export async function boxArt({ size, shot, files }) {
+  const qr = await files
   return { front: front(size, shot), inside: inside(size), side: side(size), back: back(size, qr.naturalWidth ? qr : null) }
 }
